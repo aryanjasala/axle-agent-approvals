@@ -20,7 +20,7 @@ It governs agents: it only holds, refuses and records what they do. It adds no a
 
 1. Install and activate the plugin. Administrators get the approver capability (`axle_agent_approvals_approve`), and the plugin adds Tools > AI Agents.
 2. Give each AI agent its own application password under Users > Profile > Application Passwords, or connect it through the MCP adapter plugin. Each application password counts as its own agent.
-3. Open Tools > AI Agents > Policies. By default, read-only calls run, writes run and are logged, and destructive calls wait for approval. Add rules for an agent, a user, a role or every agent, and use **Try this policy** to see what they would have done to past calls before you save them.
+3. Open Tools > AI Agents > Policies. By default, read-only calls run, writes run and are logged, and destructive calls and abilities that do not say whether they read or change data wait for approval. A new site also starts with rules that hold plugin, theme, user, application password and settings changes made by an agent. They are ordinary rules: edit or remove them. Add rules for an agent, a user, a role or every agent, and use **Try this policy** to see what they would have done to past calls before you save them.
 4. Under **Notifications and webhook** on the same tab, choose whether approvers get an email and a count in the toolbar, and set a webhook address if you want a message in Slack or another tool. Both are optional.
 5. When a call is held, open it from the email, the toolbar or Tools > AI Agents, read the preview of what it would change, and approve or reject it.
 
@@ -108,7 +108,7 @@ Approval emails are not sent to an external service by this plugin. They go to y
 
 = Privacy =
 
-The log and the queue hold user IDs, IP addresses and what agents sent. Inputs are stored with secret-looking keys and credential-looking values (tokens, API keys, passwords, also inside JSON text) removed, except for a held call, which keeps its full input until it is decided so it can run as sent. That full input is never shown, emailed or sent to the webhook. Previews of settings changes show values only for the core settings of Settings > General, Writing and Reading; other settings, such as a plugin's API key, are only said to change. When someone undoes an agent change, their user ID is kept with that change. The plugin takes part in Tools > Export Personal Data and Tools > Erase Personal Data (which keeps a record that calls happened, without the user, IP address or input, and removes a person from the changes they undid), adds suggested text to Settings > Privacy, and deletes log entries after 30 days.
+The log and the queue hold user IDs, IP addresses and what agents sent. Inputs are stored with secret-looking keys and credential-looking values (tokens, API keys, passwords, also inside JSON text) removed, except for a held call, which keeps its full input until it is decided so it can run as sent. That full input is sealed in the database with a key made from your site's salts, so a copy of the database without wp-config.php does not carry it in the clear, and it is never shown, emailed or sent to the webhook. Previews of settings changes show values only for the core settings of Settings > General, Writing and Reading; other settings, such as a plugin's API key, are only said to change. When someone undoes an agent change, their user ID is kept with that change. The plugin takes part in Tools > Export Personal Data and Tools > Erase Personal Data (which keeps a record that calls happened, without the user, IP address or input, and removes a person from the changes they undid), adds suggested text to Settings > Privacy, and deletes log entries after 30 days.
 
 = WP-CLI =
 
@@ -136,7 +136,7 @@ No. It runs as the user the agent signed in as, so that user's permissions still
 
 = What can a session rollback undo? =
 
-Posts, pages and other post types: edits go back to the revision saved just before the agent's first change in the session, with the old status, and posts the agent created go to the trash. Options, terms, users and anything deleted permanently are listed as not reversible here. With Activity Log with Undo active, the screen links to it for those.
+Posts, pages and other post types: edits go back to the revision saved just before the agent's first change in the session, with the old status, and posts the agent created go to the trash. The plan says what is not restored: custom fields, categories, tags, the featured image, the slug and the menu order stay as they are, and a post a person saved after the agent did is left alone unless you tick it. Options, users and anything deleted permanently are listed as not reversible here. With Activity Log with Undo active, the screen links to it for those.
 
 = What counts as an agent call? =
 
@@ -181,6 +181,14 @@ Approvers who could open what the call touches, for example the post it would tr
 = Does trying a policy change anything? =
 
 No. It decides each logged call again with the same function live calls use, under today's policies and under the draft, and shows the difference. It leaves out the pause and anything the `axle_agent_approvals_policy` filter decides in code.
+
+= Can a call that uploads a file be held? =
+
+No. A file cannot wait in the queue and run later, so a held upload is refused with a clear message and nothing is changed. A person can upload it in wp-admin, or you can add a rule that allows the agent to upload.
+
+= Why does my webhook on a local network not work? =
+
+The webhook is sent with `wp_safe_remote_post()`, which refuses private addresses. If your Slack proxy lives on your own network, allow its host with the `http_request_host_is_external` filter.
 
 = Does it work on multisite? =
 

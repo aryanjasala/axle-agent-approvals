@@ -405,7 +405,7 @@ test.describe( 'Axle Agent Approvals', () => {
 		await page.goto( `${ SCREEN }&tab=sessions` );
 		await page.locator( 'tr', { hasText: 'rollback-bot (admin)' } ).getByRole( 'link', { name: 'Review' } ).click();
 		const plan = page.locator( '.axle-agent-approvals-plan' );
-		await expect( plan ).toContainText( 'Restores the revision saved before the agent changed it' );
+		await expect( plan ).toContainText( 'Restores the title, content and excerpt from the revision saved before the agent changed it' );
 		await expect( plan ).toContainText( 'Created by the agent. Moves to the trash.' );
 		await expect( plan.locator( '.axle-agent-approvals-other' ) ).toContainText( '/wp/v2/settings' );
 
@@ -1070,6 +1070,103 @@ test.describe( 'Axle Agent Approvals', () => {
 			await expect( shown ).toHaveCount( 2 );
 			await expect( shown.first() ).toContainText( 'Refused' );
 			await expect( shown.first() ).toContainText( 'Axle Read-Only Mode freeze' );
+			await bot.context.dispose();
+		} );
+	} );
+
+	test.describe( 'round 6 fixes', () => {
+		test( 'a site that has no rules starts with holds on plugin, user and settings changes', async () => {
+			succeeds( 'option', 'delete', 'axle_agent_approvals_starter_rules' );
+			wpEval( '\\AryanX\\Axle\\AgentApprovals\\Schema::seed_starter_rules();' );
+			expect( option( 'axle_agent_approvals_rules' ).length ).toBeGreaterThan( 3 );
+
+			const bot = await agent( 'defaults-bot' );
+			try {
+				expect( ( await bot.call( 'POST', '/wp/v2/plugins', { slug: 'hello-dolly', status: 'active' } ) ).status ).toBe( 202 );
+				expect( ( await bot.call( 'POST', '/wp/v2/users', { username: 'sneaky', email: 'sneaky@example.com', password: 'sneaky-pass-123', roles: [ 'administrator' ] } ) ).status ).toBe( 202 );
+				expect( ( await bot.call( 'POST', '/wp/v2/users/me/application-passwords', { name: 'second' } ) ).status ).toBe( 202 );
+				expect( ( await bot.call( 'POST', '/wp/v2/settings', { default_role: 'administrator' } ) ).status ).toBe( 202 );
+				expect( ( await bot.call( 'GET', '/wp/v2/plugins' ) ).status ).toBe( 200 );
+				expect( succeeds( 'user', 'get', 'sneaky' ) ).toBe( false );
+			} finally {
+				await bot.context.dispose();
+			}
+		} );
+
+		test( 'an ability that does not say what it does waits for approval', async () => {
+			expect( JSON.parse( wp( 'axle-agent-approvals', 'settings', '--format=json' ) )[ 0 ].unknown ).toBe( 'require_approval' );
+			const bot = await agent( 'unlabelled-bot' );
+			const id = newPost( 'Unlabelled target' );
+			try {
+				const held = await bot.ability( 'axle-agent-approvals-fixture/unlabelled', { id, title: 'Changed' } );
+				expect( held.status ).toBe( 202 );
+				expect( post( id, 'post_title' ) ).toBe( 'Unlabelled target' );
+				wp( 'axle-agent-approvals', 'reject', String( held.body.data.request_id ), '--reason=Test' );
+			} finally {
+				await bot.context.dispose();
+			}
+		} );
+
+		test( 'a call the route would refuse is not queued and gets the route own answer', async () => {
+			succeeds( 'user', 'delete', 'lowbie', '--yes', '--reassign=1' );
+			wp( 'user', 'create', 'lowbie', 'lowbie@example.com', '--role=subscriber', '--user_pass=lowbie-pass-123' );
+			wp( 'axle-agent-approvals', 'add-rule', 'DELETE /wp/v2/users/*', 'require_approval' );
+			const client = await appPasswordClient( 'lowbie', 'low-bot' );
+			madePasswords.add( client.uuid );
+			try {
+				const before = Number( one( 'SELECT COUNT(*) FROM wp_axle_agent_approvals_requests' ) );
+				const response = await client.call( 'DELETE', '/wp/v2/users/1?force=true&reassign=2' );
+				expect( [ 401, 403 ] ).toContain( response.status );
+				expect( Number( one( 'SELECT COUNT(*) FROM wp_axle_agent_approvals_requests' ) ) ).toBe( before );
+			} finally {
+				await client.context.dispose();
+				succeeds( 'user', 'delete', 'lowbie', '--yes', '--reassign=1' );
+			}
+		} );
+
+		test( 'a queue of 300 held requests does not slow the admin screens down', async ( { page } ) => {
+			wp( 'axle-agent-approvals', 'add-rule', 'POST /wp/v2/posts*', 'require_approval' );
+			wpEval( 'global $wpdb; for ( $i = 0; $i < 300; $i++ ) { $wpdb->insert( $wpdb->prefix . "axle_agent_approvals_requests", array( "created" => gmdate( "Y-m-d H:i:s" ), "identity" => "app:load-test", "agent" => "load", "user_id" => 1, "session" => "load", "via" => "app-password", "source" => "rest", "target" => "/wp/v2/posts", "method" => "POST", "kind" => "write", "input" => "{}", "status" => "pending" ) ); }' );
+			try {
+				const started = Date.now();
+				await page.goto( '/wp-admin/index.php' );
+				await expect( page.locator( '#wp-admin-bar-axle-agent-approvals' ) ).toContainText( '300 agent requests waiting' );
+				expect( Date.now() - started ).toBeLessThan( 15000 );
+			} finally {
+				wp( 'db', 'query', "DELETE FROM wp_axle_agent_approvals_requests WHERE identity = 'app:load-test'" );
+			}
+		} );
+
+		test( 'a held call with a file upload is refused with a clear message', async () => {
+			wp( 'axle-agent-approvals', 'add-rule', 'POST /wp/v2/media', 'require_approval' );
+			const bot = await agent( 'upload-bot' );
+			try {
+				const response = await bot.context.post( '/wp-json/wp/v2/media', {
+					headers: { 'Content-Disposition': 'attachment; filename="a.txt"', 'Content-Type': 'text/plain' },
+					data: 'hello',
+				} );
+				expect( response.status() ).toBe( 422 );
+				expect( ( await response.json() ).code ).toBe( 'axle_agent_approvals_upload_not_held' );
+				expect( Number( one( `SELECT COUNT(*) FROM wp_axle_agent_approvals_requests WHERE identity = '${ bot.identity }'` ) ) ).toBe( 0 );
+			} finally {
+				await bot.context.dispose();
+			}
+		} );
+
+		test( 'a post a person saved after the agent is left out of a rollback unless ticked', async ( { page } ) => {
+			const bot = await agent( 'edited-bot' );
+			const id = newPost( 'Before the agent', [ '--post_content=Original body' ] );
+			expect( ( await bot.call( 'POST', `/wp/v2/posts/${ id }`, { title: 'Agent title' } ) ).status ).toBe( 200 );
+			wpEval( `sleep( 7 ); wp_update_post( array( "ID" => ${ id }, "post_content" => "A person wrote this" ) );` );
+
+			await page.goto( `${ SCREEN }&tab=sessions` );
+			await page.locator( 'tr', { hasText: 'edited-bot (admin)' } ).getByRole( 'link', { name: 'Review' } ).click();
+			await expect( page.locator( '.axle-agent-approvals-plan' ) ).toContainText( 'Somebody saved this post after the agent did' );
+			await page.getByRole( 'button', { name: 'Roll back session' } ).click();
+			await page.locator( '.axle-confirm' ).getByRole( 'button', { name: 'Roll back session' } ).click();
+			await expect( page.locator( '.notice-success' ) ).toContainText( 'left alone because a person saved it after the agent did' );
+			expect( post( id, 'post_title' ) ).toBe( 'Agent title' );
+			expect( post( id, 'post_content' ) ).toBe( 'A person wrote this' );
 			await bot.context.dispose();
 		} );
 	} );

@@ -184,7 +184,7 @@ The index behind it is the `{prefix}axle_agent_approvals_posts` table, written w
 
 ### Waiting counts
 
-The toolbar item, the menu bubble, the tab title and the Requests tab count only the waiting requests the signed-in person may open and decide. An approver who cannot edit a draft does not count the request that touches it, and sees no title for it. The count is cached per person until a request changes, over the newest 500 waiting requests (`axle_agent_approvals_count_scan_limit`). WP-CLI, which has no signed-in person, shows the whole queue.
+The toolbar item, the menu bubble, the tab title and the Requests tab count only the waiting requests the signed-in person may open and decide. An approver who cannot edit a draft does not count the request that touches it, and sees no title for it. The count is cached per person until a request changes, over the newest 500 waiting requests (`axle_agent_approvals_count_scan_limit`). Only the columns the access check needs are read, a route's permission check runs once per request for the whole queue, and a site with no persistent object cache keeps the number in a short transient (`axle_agent_approvals_count_cache_ttl`). WP-CLI, which has no signed-in person, shows the whole queue.
 
 ### Revoked credentials
 
@@ -231,6 +231,11 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_hold_self_changes` | filter | `( bool $hold, array $call )`. Whether an agent's REST call that would deactivate, delete or update this plugin waits for a person. Default true. Never applies to people in wp-admin |
 | `axle_agent_approvals_payload_limit` | filter | `( int $bytes, string $context )`. Most bytes stored per `input`, `result` (16384) or `dry_run` (65536). Bigger values become a marked preview |
 | `axle_agent_approvals_retention_days` | filter | `( int $days )`. Days log entries and decided requests are kept. Default 30 |
+| `axle_agent_approvals_starter_rules` | filter | `( array[] $rules )`. The rules a site starts with, which hold plugin, theme, user, application password and settings changes. Saved once, only on a site with no rules. Return an empty array to start with none |
+| `axle_agent_approvals_count_cache_ttl` | filter | `( int $seconds )`. How long a person's waiting count is kept between page loads on a site with no persistent object cache. Default 60, 0 to 3600 |
+| `axle_agent_approvals_cleanup_budget` | filter | `( int $seconds )`. How long one clean-up may spend deleting old rows, 1000 at a time. Default 20, 1 to 300 |
+| `axle_agent_approvals_rollback_limit` | filter | `( int $rows )`. Most calls one rollback reads. A longer session is not rolled back in part. Default 50000 |
+| `axle_agent_approvals_input_key` | filter | `( string $secret )`. The secret the input of held requests is sealed with. Default derived from the secure-auth salt. Changing it makes waiting requests unreadable |
 | `axle_agent_approvals_dry_run` | filter | `( array\|null $preview, array $call )`. Your own preview: `summary`, `changes` (`field`, `before`, `after`), optional `object` (`type`, `id`, `label`, `url`) |
 | `axle_agent_approvals_ability_preview` | filter | `( array $preview, string $name, mixed $input )`. The preview of an ability without its own: `supported` (false) and `summary` from the ability's label and description |
 | `axle_agent_approvals_notify_recipients` | filter | `( string[] $emails, array $request, string $kind )`. Who gets the email about a held call or a reminder (`held` or `reminder`). Default every approver who could open the call's object and has not turned the email off, at most 50 |
@@ -280,6 +285,7 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_session_rolled_back` | action | `( string $scope, array $result, array $plan )`. A session (or an agent's calls since a time) was rolled back. `$result`: `restored`, `trashed`, `failed`, `skipped` |
 | `axle_agent_approvals_settings_saved` | action | `( array $settings, array $old )`. The settings changed |
 | `axle_agent_approvals_rules_saved` | action | `( array[] $rules, array[] $old )`. The saved rules changed |
+| `axle_agent_approvals_starter_rules_added` | action | `( array[] $rules )`. The starter rules were saved on a site that had no rules |
 | `axle_agent_approvals_cleaned_up` | action | `( array $result )`. After the hourly clean-up: `expired`, `log`, `requests` |
 | `axle_agent_approvals_capability_restored` | action | `( string[] $roles, int $user_id )`. The approver capability was given back, from the notice on Tools > AI Agents or WP-CLI |
 | `axle_agent_approvals_capability_removed` | action | `( string[] $roles )`. Deactivating took the approver capability off these roles |
@@ -336,7 +342,7 @@ wp axle-agent-approvals approve <id>                      # runs it as the agent
 wp axle-agent-approvals reject <id> [--reason=<reason>]
 wp axle-agent-approvals log [--identity=<agent>] [--status=allowed|denied|held|executed|failed|refused] [--session=<session>] [--limit=<n>] [--format=<format>]
 wp axle-agent-approvals sessions [--identity=<agent>] [--format=<format>]
-wp axle-agent-approvals rollback <agent> [--since=<when>] [--session=<session>] [--dry-run] [--yes]
+wp axle-agent-approvals rollback <agent> [--since=<when>] [--session=<session>] [--include-edited] [--dry-run] [--yes]
 wp axle-agent-approvals post-changes <post_id> [--format=json|yaml]   # the latest agent change to one post
 wp axle-agent-approvals undo-change <post_id> [--force] [--yes]       # undo it for this post only
 wp axle-agent-approvals pause
@@ -348,7 +354,7 @@ wp axle-agent-approvals delete-rule <id>
 wp axle-agent-approvals simulate [--policy=<file>] [--without-rule=<id>] [--days=<n>] [--format=<format>]   # try a draft on past calls, saves nothing
 wp axle-agent-approvals evidence <session> > evidence.json   # signed JSON evidence for a session, on standard output
 wp axle-agent-approvals verify-evidence <file>               # check the signature
-wp axle-agent-approvals settings [--rate-limit=<n>] [--retention-days=<n>] [--email=on|off] [--notice=on|off] [--webhook-url=<url>] [--webhook-format=json|slack] [--batch-minutes=<n>] [--reminder-hours=<n>] [--readonly=<action>] [--write=<action>] [--destructive=<action>]
+wp axle-agent-approvals settings [--rate-limit=<n>] [--retention-days=<n>] [--email=on|off] [--notice=on|off] [--webhook-url=<url>] [--webhook-format=json|slack] [--batch-minutes=<n>] [--reminder-hours=<n>] [--readonly=<action>] [--write=<action>] [--destructive=<action>] [--unknown=<action>]
 wp axle-agent-approvals notify-test                       # send a test message to the webhook
 wp axle-agent-approvals notify-user <user> [--email=on|off] [--reminder=on|off] [--notice=on|off] [--format=<format>]
 wp axle-agent-approvals remind                            # remind about requests close to expiring now

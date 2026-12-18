@@ -238,7 +238,7 @@ final class Display {
 	/**
 	 * Readable kind of call.
 	 *
-	 * @param string $kind readonly, write or destructive.
+	 * @param string $kind readonly, write, destructive or unknown.
 	 * @return string
 	 */
 	public static function kind( string $kind ): string {
@@ -246,6 +246,7 @@ final class Display {
 			'readonly'    => __( 'Read', 'axle-agent-approvals' ),
 			'write'       => __( 'Write', 'axle-agent-approvals' ),
 			'destructive' => __( 'Destructive', 'axle-agent-approvals' ),
+			'unknown'     => __( 'Unlabelled', 'axle-agent-approvals' ),
 		);
 
 		return $labels[ $kind ] ?? $kind;

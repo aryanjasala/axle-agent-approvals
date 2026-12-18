@@ -9,7 +9,9 @@ namespace AryanX\Axle\AgentApprovals\Guards;
 
 use AryanX\Axle\AgentApprovals\Classifier;
 use AryanX\Axle\AgentApprovals\Gate;
+use AryanX\Axle\AgentApprovals\Review;
 use AryanX\Axle\AgentApprovals\Service;
+use AryanX\Axle\AgentApprovals\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -112,7 +114,28 @@ final class RestGuard implements Service {
 			'input'  => self::input( $request ),
 		);
 
-		$frame = $this->gate->enter( $call );
+		// A file cannot wait in the queue and run later: say so, rather than hold a call that would fail when approved.
+		$outcome = null;
+		if ( 'readonly' !== $call['kind'] && self::carries_file( $request ) ) {
+			$outcome = $this->gate->decide( $call );
+			if ( $outcome && Settings::REQUIRE_APPROVAL === $outcome['decision']['action'] && self::permitted( $server, $request, $route, $method ) ) {
+				$error = new \WP_Error(
+					'axle_agent_approvals_upload_not_held',
+					__( 'This call uploads a file, and a file cannot wait for approval. Nothing was changed. A person can upload it in wp-admin, or an administrator can add a rule that allows this agent to upload.', 'axle-agent-approvals' ),
+					array( 'status' => 422 )
+				);
+				$this->gate->refused( $call, $error );
+
+				return $error;
+			}
+		}
+
+		// A call the route would refuse anyway is not queued: it carries on to the route's own 401 or 403.
+		$precheck = static function () use ( $server, $request, $route, $method ): bool {
+			return self::permitted( $server, $request, $route, $method );
+		};
+
+		$frame = $this->gate->enter( $call, $precheck, $outcome ? $outcome['identity'] : null, $outcome ? $outcome['decision'] : null );
 		if ( is_wp_error( $frame ) ) {
 			return $frame;
 		}
@@ -121,6 +144,57 @@ final class RestGuard implements Service {
 		}
 
 		return $result;
+	}
+
+	/**
+	 * Whether a request carries a file: a multipart upload, or a raw body sent
+	 * with a Content-Disposition header, as the media route takes it.
+	 *
+	 * @param mixed $request Request.
+	 * @return bool
+	 */
+	public static function carries_file( $request ): bool {
+		if ( is_object( $request ) && method_exists( $request, 'get_file_params' ) && ! empty( $request->get_file_params() ) ) {
+			return true;
+		}
+
+		return is_object( $request ) && method_exists( $request, 'get_header' ) && '' !== trim( (string) $request->get_header( 'content_disposition' ) );
+	}
+
+	/**
+	 * Whether the route's own permission check would let this agent make the call,
+	 * so nothing is queued that could never run.
+	 *
+	 * Returns true when it cannot tell (no server, or a route with no permission
+	 * callback), and false for a route that does not exist, which only answers 404.
+	 *
+	 * @param mixed            $server  REST server.
+	 * @param \WP_REST_Request $request Request.
+	 * @param string           $route   Route.
+	 * @param string           $method  HTTP method.
+	 * @return bool
+	 */
+	public static function permitted( $server, $request, string $route, string $method ): bool {
+		if ( ! is_object( $server ) || ! method_exists( $server, 'get_routes' ) ) {
+			return true;
+		}
+
+		$found = Review::route_handler( $server, $route, $method );
+		if ( ! $found ) {
+			return false;
+		}
+
+		$handler = $found['handler'];
+		if ( empty( $handler['permission_callback'] ) || ! is_callable( $handler['permission_callback'] ) ) {
+			return true;
+		}
+
+		// A copy, so checking leaves the real request as it arrived.
+		$check = clone $request;
+		$check->set_url_params( array_filter( $found['matches'], 'is_string', ARRAY_FILTER_USE_KEY ) );
+		$check->set_attributes( $handler );
+
+		return true === call_user_func( $handler['permission_callback'], $check );
 	}
 
 	/**

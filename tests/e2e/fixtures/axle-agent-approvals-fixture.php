@@ -145,6 +145,28 @@ add_action(
 			)
 		);
 
+		// An ability that does not say whether it reads or changes anything, like most third-party ones.
+		wp_register_ability(
+			'axle-agent-approvals-fixture/unlabelled',
+			array(
+				'label'               => 'Rename a post, with no annotations',
+				'description'         => 'Changes a post title and says nothing about it.',
+				'category'            => 'axle-agent-approvals-fixture',
+				'input_schema'        => $post_input,
+				'output_schema'       => array( 'type' => 'object' ),
+				'execute_callback'    => static function ( $input ) {
+					wp_update_post( array( 'ID' => (int) $input['id'], 'post_title' => (string) $input['title'] ) );
+					return array( 'title' => get_the_title( (int) $input['id'] ) );
+				},
+				'permission_callback' => $can_edit,
+				'meta'                => array(
+					'show_in_rest' => true,
+					'public'       => true,
+					'mcp'          => array( 'public' => true ),
+				),
+			)
+		);
+
 		wp_register_ability(
 			'axle-agent-approvals-fixture/trash-post',
 			array(

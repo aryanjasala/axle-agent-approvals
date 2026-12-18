@@ -15,13 +15,14 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Requests {
 
-	public const PENDING  = 'pending';
-	public const APPROVED = 'approved';
-	public const REJECTED = 'rejected';
-	public const EXPIRED  = 'expired';
-	public const EXECUTED = 'executed';
-	public const FAILED   = 'failed';
-	public const STATUSES = array( self::PENDING, self::APPROVED, self::REJECTED, self::EXPIRED, self::EXECUTED, self::FAILED );
+	public const PENDING    = 'pending';
+	public const APPROVED   = 'approved';
+	public const REJECTED   = 'rejected';
+	public const EXPIRED    = 'expired';
+	public const EXECUTED   = 'executed';
+	public const FAILED     = 'failed';
+	public const GEN_OPTION = 'axle_agent_approvals_pending_gen';
+	public const STATUSES   = array( self::PENDING, self::APPROVED, self::REJECTED, self::EXPIRED, self::EXECUTED, self::FAILED );
 
 	/**
 	 * Stores a held call.
@@ -62,6 +63,11 @@ final class Requests {
 			$row['object_id']   = $object['id'];
 		}
 
+		// What the agent sent waits sealed, so a copy of the database does not carry keys or passwords in the clear.
+		if ( is_string( $row['input'] ) ) {
+			$row['input'] = Vault::seal( $row['input'] );
+		}
+
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- The plugin's own table; the pending count cache is cleared below.
 		if ( ! $wpdb->insert( Schema::requests_table(), $row ) ) {
 			return 0;
@@ -70,6 +76,30 @@ final class Requests {
 		self::flush();
 
 		return (int) $wpdb->insert_id;
+	}
+
+	/**
+	 * A row with its input opened, for every reader of a request.
+	 *
+	 * @param array $row Request row.
+	 * @return array
+	 */
+	public static function open_row( array $row ): array {
+		if ( isset( $row['input'] ) && is_string( $row['input'] ) && Vault::is_sealed( $row['input'] ) ) {
+			$row['input'] = Vault::open( $row['input'] );
+		}
+
+		return $row;
+	}
+
+	/**
+	 * Rows with their input opened.
+	 *
+	 * @param array[] $rows Request rows.
+	 * @return array[]
+	 */
+	public static function open_rows( array $rows ): array {
+		return array_map( array( self::class, 'open_row' ), $rows );
 	}
 
 	/**
@@ -113,7 +143,7 @@ final class Requests {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- A request changes status from other requests; always read fresh.
 		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', Schema::requests_table(), $id ), ARRAY_A );
 
-		return is_array( $row ) ? $row : null;
+		return is_array( $row ) ? self::open_row( $row ) : null;
 	}
 
 	/**
@@ -162,7 +192,7 @@ final class Requests {
 		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE id IN ({$placeholders}) ORDER BY id ASC", array_merge( array( Schema::requests_table() ), $ids ) ), ARRAY_A );
 		// phpcs:enable
 
-		return is_array( $rows ) ? $rows : array();
+		return self::open_rows( is_array( $rows ) ? $rows : array() );
 	}
 
 	/**
@@ -179,7 +209,7 @@ final class Requests {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Hourly check of the plugin's own table.
 		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE status = %s AND created >= %s AND created < %s ORDER BY id ASC LIMIT 100', Schema::requests_table(), self::PENDING, gmdate( 'Y-m-d H:i:s', time() - $ttl ), gmdate( 'Y-m-d H:i:s', time() - $ttl + $lead ) ), ARRAY_A );
 
-		return is_array( $rows ) ? $rows : array();
+		return self::open_rows( is_array( $rows ) ? $rows : array() );
 	}
 
 	/**
@@ -237,7 +267,7 @@ final class Requests {
 		// phpcs:enable
 
 		return array(
-			'rows'  => is_array( $rows ) ? $rows : array(),
+			'rows'  => self::open_rows( is_array( $rows ) ? $rows : array() ),
 			'total' => $total,
 		);
 	}
@@ -254,7 +284,7 @@ final class Requests {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The plugin's own table; the result is cached for a few minutes by the caller.
 		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT identity, MAX(agent) AS agent, MAX(user_id) AS user_id, MAX(kind) AS kind, source, method, target, status, COUNT(*) AS n FROM %i WHERE created >= %s AND status IN ('executed','failed','rejected') GROUP BY identity, source, method, target, status ORDER BY n DESC LIMIT 1000", Schema::requests_table(), gmdate( 'Y-m-d H:i:s', $since ) ), ARRAY_A );
 
-		return is_array( $rows ) ? $rows : array();
+		return self::open_rows( is_array( $rows ) ? $rows : array() );
 	}
 
 	/**
@@ -301,10 +331,54 @@ final class Requests {
 			return (int) $cached;
 		}
 
+		// Without a persistent object cache the cache above lives for one request, so a short transient carries the number between pages.
+		$transient = self::count_transient( $user_id );
+		if ( '' !== $transient ) {
+			$stored = get_transient( $transient );
+			if ( false !== $stored ) {
+				wp_cache_set( $key, (int) $stored, Log::CACHE_GROUP, 5 * MINUTE_IN_SECONDS );
+				return (int) $stored;
+			}
+		}
+
 		$count = count( $this->pending_for( $user_id ) );
 		wp_cache_set( $key, $count, Log::CACHE_GROUP, 5 * MINUTE_IN_SECONDS );
+		if ( '' !== $transient ) {
+			set_transient( $transient, $count, self::count_transient_ttl() );
+		}
 
 		return $count;
+	}
+
+	/**
+	 * Name of the transient that holds a person's waiting count, or an empty string
+	 * when a persistent object cache already keeps it between requests.
+	 *
+	 * @param int $user_id User.
+	 * @return string
+	 */
+	private static function count_transient( int $user_id ): string {
+		if ( ! function_exists( 'wp_using_ext_object_cache' ) || wp_using_ext_object_cache() ) {
+			return '';
+		}
+
+		return 'axle_agent_approvals_pc_' . (string) get_option( self::GEN_OPTION, '0' ) . '_' . $user_id;
+	}
+
+	/**
+	 * Seconds a waiting count is kept between requests on a site with no persistent object cache.
+	 *
+	 * @return int
+	 */
+	private static function count_transient_ttl(): int {
+		/**
+		 * Filters the seconds a person's waiting-request count is kept between page
+		 * loads on a site with no persistent object cache. Any change to the queue
+		 * drops it sooner.
+		 *
+		 * @param int $seconds Default 60. 0 to 3600, 0 keeps nothing between requests.
+		 */
+		return max( 0, min( HOUR_IN_SECONDS, (int) apply_filters( 'axle_agent_approvals_count_cache_ttl', MINUTE_IN_SECONDS ) ) );
 	}
 
 	/**
@@ -312,7 +386,7 @@ final class Requests {
 	 *
 	 * @param int $user_id User, 0 for the current one.
 	 * @param int $limit   At most this many, 0 for all that were scanned.
-	 * @return array[] Request rows.
+	 * @return array[] Request rows with the columns the access check reads: id, source, target, method, identity, user_id, object_type, object_id and input.
 	 */
 	public function pending_for( int $user_id = 0, int $limit = 0 ): array {
 		global $wpdb;
@@ -327,11 +401,12 @@ final class Requests {
 		 */
 		$scan = max( 10, min( 5000, (int) apply_filters( 'axle_agent_approvals_count_scan_limit', 500 ) ) );
 
+		// Only what the access check reads: the preview, which can be large, stays in the table.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The plugin's own table; the count built from it is cached per person.
-		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE status = %s AND created >= %s ORDER BY id DESC LIMIT %d', Schema::requests_table(), self::PENDING, gmdate( 'Y-m-d H:i:s', time() - Settings::request_ttl() ), $scan ), ARRAY_A );
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id, source, target, method, identity, user_id, object_type, object_id, input FROM %i WHERE status = %s AND created >= %s ORDER BY id DESC LIMIT %d', Schema::requests_table(), self::PENDING, gmdate( 'Y-m-d H:i:s', time() - Settings::request_ttl() ), $scan ), ARRAY_A );
 
 		$found = array();
-		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+		foreach ( self::open_rows( is_array( $rows ) ? $rows : array() ) as $row ) {
 			if ( Review::can( $row, $user_id ) ) {
 				$found[] = $row;
 				if ( $limit > 0 && count( $found ) >= $limit ) {
@@ -362,7 +437,7 @@ final class Requests {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The plugin's own table, indexed on the object; read when an editor opens the post.
 		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE object_id = %d AND object_type = %s AND status = %s AND created >= %s ORDER BY id DESC LIMIT 20', Schema::requests_table(), $id, $type, self::PENDING, gmdate( 'Y-m-d H:i:s', time() - Settings::request_ttl() ) ), ARRAY_A );
 
-		return is_array( $rows ) ? $rows : array();
+		return self::open_rows( is_array( $rows ) ? $rows : array() );
 	}
 
 	/**
@@ -381,7 +456,7 @@ final class Requests {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The plugin's own table, read when a session report names the user.
 		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE status = %s AND user_id = %d AND identity LIKE %s ORDER BY id ASC LIMIT 500', Schema::requests_table(), self::PENDING, $user_id, $wpdb->esc_like( 'app:' ) . '%' ), ARRAY_A );
 
-		return is_array( $rows ) ? $rows : array();
+		return self::open_rows( is_array( $rows ) ? $rows : array() );
 	}
 
 	/**
@@ -409,7 +484,7 @@ final class Requests {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Batched clean-up of the plugin's own table.
 		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE status = %s AND created < %s ORDER BY id ASC LIMIT 200', Schema::requests_table(), self::PENDING, gmdate( 'Y-m-d H:i:s', time() - Settings::request_ttl() ) ), ARRAY_A );
 
-		return is_array( $rows ) ? $rows : array();
+		return self::open_rows( is_array( $rows ) ? $rows : array() );
 	}
 
 	/**
@@ -436,13 +511,17 @@ final class Requests {
 	 * Deletes decided requests older than the retention period, at most 1000 per run.
 	 *
 	 * @param int $days Days to keep.
-	 * @return int Rows deleted.
+	 * @return int Rows deleted, in batches of 1000 until none are left or the time budget ends.
 	 */
 	public function purge( int $days ): int {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Batched clean-up of the plugin's own table.
-		return (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE status <> %s AND created < %s ORDER BY id ASC LIMIT 1000', Schema::requests_table(), self::PENDING, gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS ) ) );
+		return Cleanup::batches(
+			function () use ( $wpdb, $days ): int {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Batched clean-up of the plugin's own table.
+				return (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE status <> %s AND created < %s ORDER BY id ASC LIMIT %d', Schema::requests_table(), self::PENDING, gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS ), Cleanup::BATCH ) );
+			}
+		);
 	}
 
 	/**
@@ -459,7 +538,7 @@ final class Requests {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Paged export, run once per request.
 		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE user_id = %d ORDER BY id ASC LIMIT %d OFFSET %d', Schema::requests_table(), $user_id, $per, ( max( 1, $page ) - 1 ) * $per ), ARRAY_A );
 
-		return is_array( $rows ) ? $rows : array();
+		return self::open_rows( is_array( $rows ) ? $rows : array() );
 	}
 
 	/**
@@ -488,7 +567,13 @@ final class Requests {
 	public static function flush(): void {
 		wp_cache_delete( 'pending_count', Log::CACHE_GROUP );
 		// Per-person counts carry this number in their key, so changing it drops them all.
-		wp_cache_set( 'pending_gen', (string) microtime( true ), Log::CACHE_GROUP );
+		$gen = (string) microtime( true );
+		wp_cache_set( 'pending_gen', $gen, Log::CACHE_GROUP );
+
+		// The same number names the short transients, which only exist without a persistent object cache.
+		if ( function_exists( 'wp_using_ext_object_cache' ) && ! wp_using_ext_object_cache() ) {
+			update_option( self::GEN_OPTION, $gen, true );
+		}
 	}
 
 	/**
