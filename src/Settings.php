@@ -34,7 +34,7 @@ final class Settings {
 	private ?array $cache = null;
 
 	/**
-	 * The defaults.
+	 * Every setting with its value on a new install.
 	 *
 	 * @return array
 	 */

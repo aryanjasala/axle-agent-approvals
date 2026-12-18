@@ -15,6 +15,7 @@ permissions:
   contents: write
   pull-requests: write
   actions: write
+  checks: read
 
 concurrency:
   group: prepare-release
@@ -86,29 +87,84 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         # On a public repository, a pull request opened or updated with GITHUB_TOKEN
-        # gets its workflow runs, but they wait for a maintainer to approve them.
-        # Approving them here lets the required checks report on the pull request.
-        # If no runs show up at all, start the checks through workflow_dispatch.
+        # gets its workflow runs, but each one waits for a maintainer to approve it
+        # (conclusion action_required). Approving them here lets the required checks
+        # report on the pull request.
+        #
+        # The filtered run list (gh run list --branch --commit --event) fills in
+        # slowly: runs created in the same second show up a few at a time, and one
+        # can stay out of it for minutes. That left Plugin Check and E2E tests
+        # waiting for a hand approval. So each poll reads the commit's check suites
+        # (what the pull request page shows) and the commit's run list, merges them,
+        # and tracks every workflow with a pull_request trigger by its file, not by
+        # a count of runs. It approves each waiting run it sees and stops once every
+        # one of those workflows has a started run on the release commit. After 10
+        # minutes, a workflow that never got a run is started through
+        # workflow_dispatch on release/next instead.
         run: |
-          workflows=(phpcs.yml phpstan.yml unit-tests.yml e2e-tests.yml plugin-check.yml pr-title.yml)
           sha="$(git rev-parse HEAD)"
-          for attempt in $(seq 1 24); do
-            sleep 5
-            runs="$(gh run list --branch release/next --commit "$sha" --event pull_request --limit 50 --json databaseId,conclusion)"
-            waiting="$(jq -r '.[] | select(.conclusion == "action_required") | .databaseId' <<< "$runs")"
-            for id in $waiting; do
-              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/approve" > /dev/null && echo "Approved run $id"
+          mapfile -t expected < <(grep -lE '^  pull_request:' .github/workflows/*.yml | sort)
+          echo "Waiting for runs of ${expected[*]##*/} on $sha."
+          # shellcheck disable=SC2016 # GraphQL variables, not shell ones.
+          query='query($owner: String!, $name: String!, $sha: GitObjectID!) {
+            repository(owner: $owner, name: $name) {
+              object(oid: $sha) {
+                ... on Commit {
+                  checkSuites(first: 100, filterBy: {appId: 15368}) {
+                    nodes { conclusion workflowRun { databaseId event file { path } } }
+                  }
+                }
+              }
+            }
+          }'
+          approved='[]'
+          settled=0
+          deadline=$(( SECONDS + 600 ))
+          while :; do
+            sleep 10
+            suites="$(gh api graphql -f query="$query" -f owner="${GITHUB_REPOSITORY%/*}" -f name="${GITHUB_REPOSITORY#*/}" -f sha="$sha" \
+              --jq '[.data.repository.object.checkSuites.nodes[] | select(.workflowRun != null)
+                | {id: .workflowRun.databaseId, event: .workflowRun.event, path: .workflowRun.file.path, waiting: (.conclusion == "ACTION_REQUIRED")}]')" || suites='[]'
+            listed="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$sha&per_page=100" \
+              --jq '[.workflow_runs[] | {id, event, path, waiting: (.conclusion == "action_required")}]')" || listed='[]'
+            # A run is waiting only while every source that has it says so: a source
+            # that lags behind still shows the state from before the approval.
+            runs="$(jq -s 'add | map(select(.event == "pull_request" or .event == "workflow_dispatch"))
+              | group_by(.id) | map(.[0] + {waiting: (map(.waiting) | all)})' <<< "$suites$listed")"
+            for id in $(jq -r --argjson approved "$approved" '.[] | select(.waiting and (.id | IN($approved[]) | not)) | .id' <<< "$runs"); do
+              if gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/approve" --silent; then
+                echo "Approved run $id ($(jq -r --argjson id "$id" '.[] | select(.id == $id) | .path' <<< "$runs"))."
+                approved="$(jq -c --argjson id "$id" '. + [$id]' <<< "$approved")"
+              else
+                echo "::warning::Could not approve run $id, trying again on the next poll."
+              fi
             done
-            if [ -z "$waiting" ] && [ "$(jq length <<< "$runs")" -ge "${#workflows[@]}" ]; then
-              echo "All ${#workflows[@]} checks are running on the pull request."
-              exit 0
+            runs="$(jq --argjson approved "$approved" 'map(if (.id | IN($approved[])) then .waiting = false else . end)' <<< "$runs")"
+            waiting="$(jq -r '.[] | select(.waiting) | "\(.path) (run \(.id))"' <<< "$runs")"
+            missing=()
+            for path in "${expected[@]}"; do
+              jq -e --arg path "$path" 'any(.[]; .path == $path and (.waiting | not))' <<< "$runs" > /dev/null || missing+=("$path")
+            done
+            echo "Check suites show $(jq length <<< "$suites") runs, the run list shows $(jq length <<< "$listed"); $(( ${#expected[@]} - ${#missing[@]} )) of ${#expected[@]} workflows started."
+            if [ "${#missing[@]}" -eq 0 ] && [ -z "$waiting" ]; then
+              # Look once more, so a run that arrives a little later is approved too.
+              settled=$(( settled + 1 ))
+              if [ "$settled" -ge 2 ]; then
+                echo "All ${#expected[@]} checks are running on the release pull request."
+                exit 0
+              fi
+            else
+              settled=0
+            fi
+            [ "$SECONDS" -lt "$deadline" ] || break
+          done
+          for path in "${missing[@]}"; do
+            if ! jq -e --arg path "$path" 'any(.[]; .path == $path)' <<< "$runs" > /dev/null; then
+              echo "::warning::${path##*/} has no run on the release pull request after 10 minutes, so it is started through workflow_dispatch."
+              gh workflow run "${path##*/}" --ref release/next
             fi
           done
-          if [ "$(jq length <<< "$runs")" -gt 0 ]; then
-            echo "::error::Some pull request checks are still waiting for approval. Approve them on the Actions tab."
+          if [ -n "$waiting" ]; then
+            echo "::error::These runs are still waiting for approval, approve them on the Actions tab: ${waiting//$'\n'/, }"
             exit 1
           fi
-          echo "::warning::No pull request runs showed up, so the checks are started through workflow_dispatch."
-          for workflow in "${workflows[@]}"; do
-            gh workflow run "$workflow" --ref release/next
-          done

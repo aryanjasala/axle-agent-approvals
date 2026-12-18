@@ -7,6 +7,9 @@
  * Every rule is scoped to .axle-ui, and the file is only loaded on the
  * plugin's own screens. Classes never change meaning between versions, so two
  * Axle plugins loading different copies on one screen still look the same.
+ *
+ * Directions are logical (margin-inline-start, border-inline-start, text-align:
+ * start), so the same file mirrors itself on right-to-left sites.
  */
 
 .axle-ui {
@@ -31,12 +34,15 @@
 	--axle-neutral-text: #50575e;
 	--axle-neutral-line: #c3c4c7;
 	--axle-neutral-bg: #f6f7f7;
+
+	/* Core's delete-link red, the one red for anything that deletes: 4.5:1 or better on white and on button backgrounds. */
+	--axle-danger: #b32d2e;
 }
 
 /* Header and intro */
 
 .axle-ui .axle-status {
-	margin-left: var(--axle-space);
+	margin-inline-start: var(--axle-space);
 	vertical-align: middle;
 }
 
@@ -91,6 +97,29 @@
 	color: var(--axle-error-text);
 }
 
+/* A card after a list table keeps a gap from the table's bottom tablenav. */
+.axle-ui .tablenav.bottom + .axle-card,
+.axle-ui form + .axle-card--danger {
+	margin-top: calc(var(--axle-space) * 2);
+}
+
+/* Dismissible card, such as "Get started": core's notice-dismiss button in the top corner.
+   <section class="axle-card axle-card--dismissible"><h2 class="axle-card__title">…</h2>…
+   AxleUi::dismiss_link( $url ) or a form with AxleUi::dismiss_button()</section> */
+.axle-ui .axle-card--dismissible {
+	position: relative;
+}
+
+.axle-ui .axle-card--dismissible > .axle-card__title,
+.axle-ui .axle-card--dismissible > .axle-card__head {
+	padding-inline-end: calc(var(--axle-space) * 3);
+}
+
+.axle-ui .axle-card--dismissible .notice-dismiss {
+	inset-inline-end: 1px;
+	text-decoration: none;
+}
+
 .axle-ui .axle-grid {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
@@ -117,7 +146,7 @@
 	padding: calc(var(--axle-space) * 1.5) calc(var(--axle-space) * 2);
 	background: var(--axle-surface);
 	border: 1px solid var(--axle-border);
-	border-left-width: 4px;
+	border-inline-start-width: 4px;
 	border-radius: 2px;
 }
 
@@ -176,15 +205,17 @@
 	background: var(--axle-error-line);
 }
 
-/* Badges */
+/* Badges. They wrap inside their own box when the column is narrower than the word. */
 
 .axle-ui .axle-badge {
 	display: inline-block;
+	box-sizing: border-box;
+	max-width: 100%;
 	padding: 2px 8px;
 	font-size: 12px;
 	font-weight: 500;
 	line-height: 1.5;
-	white-space: nowrap;
+	overflow-wrap: break-word;
 	border: 1px solid;
 	border-radius: 2px;
 }
@@ -223,19 +254,19 @@
 }
 
 .axle-ui .axle-stat--good {
-	border-left-color: var(--axle-good-line);
+	border-inline-start-color: var(--axle-good-line);
 }
 
 .axle-ui .axle-stat--warning {
-	border-left-color: var(--axle-warning-line);
+	border-inline-start-color: var(--axle-warning-line);
 }
 
 .axle-ui .axle-stat--error {
-	border-left-color: var(--axle-error-line);
+	border-inline-start-color: var(--axle-error-line);
 }
 
 .axle-ui .axle-stat--info {
-	border-left-color: var(--axle-info-line);
+	border-inline-start-color: var(--axle-info-line);
 }
 
 /* Facts */
@@ -275,12 +306,12 @@
 	margin-bottom: 0;
 }
 
-/* Buttons and code */
+/* Buttons, links and code */
 
-/* #b32d2e is core's delete-link red: 4.5:1 or better on button backgrounds. */
+/* The one danger red. Plugins never restyle it. */
 .axle-ui .button.axle-button--danger {
-	color: #b32d2e;
-	border-color: #b32d2e;
+	color: var(--axle-danger);
+	border-color: var(--axle-danger);
 }
 
 .axle-ui .button.axle-button--danger:hover,
@@ -294,14 +325,34 @@
 	box-shadow: 0 0 0 1px var(--axle-error-text);
 }
 
+/* A link that deletes for good, such as a "Delete permanently" row action: core's delete-link red.
+   Row-action keys never use core's own "delete" class to get it (see DESIGN.md). */
+.axle-ui a.axle-link--danger,
+.axle-ui a.axle-link--danger:hover,
+.axle-ui a.axle-link--danger:focus {
+	color: var(--axle-danger);
+}
+
+/* Commands, paths and addresses. axle-ui.js adds a break opportunity after / . ? & = - _,
+   so long values wrap between their parts; a break inside a part is the last resort. */
 .axle-ui .axle-code {
 	display: inline-block;
+	box-sizing: border-box;
+	max-width: 100%;
 	padding: 4px 8px;
 	font-size: 12px;
 	background: var(--axle-neutral-bg);
 	border: 1px solid var(--axle-border);
 	border-radius: 2px;
-	word-break: break-all;
+	word-break: normal;
+	overflow-wrap: anywhere;
+}
+
+/* In a table a part stays whole, so a narrow screen scrolls the table instead of
+   squeezing a column down to a letter or two. */
+.axle-ui td .axle-code,
+.axle-ui th .axle-code {
+	overflow-wrap: break-word;
 }
 
 .axle-ui .axle-actions {
@@ -330,7 +381,8 @@
 	white-space: nowrap;
 }
 
-/* Toolbar: search, filters and bulk actions above a list. <div class="axle-toolbar">…<span class="axle-toolbar__end">…</span></div> */
+/* Toolbar: actions at the top of a card, such as Export or Clear. Not for list
+   screens: those use core's search box (top right) and extra_tablenav() filters. */
 
 .axle-ui .axle-toolbar {
 	display: flex;
@@ -345,7 +397,7 @@
 	flex-wrap: wrap;
 	gap: var(--axle-space);
 	align-items: center;
-	margin-left: auto;
+	margin-inline-start: auto;
 }
 
 /* Steps: the "Get started" list a screen shows until its setup is done. <ol class="axle-steps"><li class="axle-step"><div class="axle-step__body"><strong class="axle-step__title">…</strong><p>…</p></div><a class="button">…</a></li></ol> A finished step gets a good badge saying "Done" instead of the button. */
@@ -390,20 +442,22 @@
 	color: var(--axle-muted);
 }
 
-/* Confirm: the step before anything that deletes or overwrites, shown in place. <div class="axle-confirm axle-confirm--danger" role="group" aria-labelledby="…"><p id="…">…what will change, and whether it can be undone…</p><div class="axle-actions">…</div></div> */
+/* Confirm: the step before anything that changes a lot, shown in place. The tone
+   colours the box, its heading and the action button only; the text stays core's.
+   Can be undone: <div class="axle-confirm" role="group" aria-labelledby="…">.
+   Cannot be undone: add axle-confirm--danger, and the action is .button.axle-button--danger.
+   <p class="axle-confirm__title" id="…">Delete 3 terms for good?</p><p>…</p><div class="axle-actions">…</div> */
 
 .axle-ui .axle-confirm {
 	margin: var(--axle-space) 0;
 	padding: calc(var(--axle-space) * 1.5) calc(var(--axle-space) * 2);
-	color: var(--axle-warning-text);
 	background: var(--axle-warning-bg);
 	border: 1px solid var(--axle-warning-line);
-	border-left-width: 4px;
+	border-inline-start-width: 4px;
 	border-radius: 2px;
 }
 
 .axle-ui .axle-confirm--danger {
-	color: var(--axle-error-text);
 	background: var(--axle-error-bg);
 	border-color: var(--axle-error-line);
 }
@@ -412,8 +466,44 @@
 	margin-top: 0;
 }
 
+.axle-ui .axle-confirm .axle-confirm__title {
+	margin-bottom: 4px;
+	font-weight: 600;
+	color: var(--axle-warning-text);
+}
+
+.axle-ui .axle-confirm--danger .axle-confirm__title {
+	color: var(--axle-error-text);
+}
+
 .axle-ui .axle-confirm .axle-actions {
 	margin-top: var(--axle-space);
+}
+
+/* Choices: checkboxes or radios side by side in a form-table fieldset, such as weekdays.
+   Core sets `.form-table td fieldset label { margin: .35em 0 .5em !important }`, so the
+   space between choices comes from the wrapper's gap, never from a label margin.
+   <div class="axle-choices"><label><input type="checkbox"> Monday</label> …</div> */
+
+.axle-ui .axle-choices {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 calc(var(--axle-space) * 2);
+	align-items: baseline;
+}
+
+/* A choice with a description under it, lined up with the label text. The description
+   is a p after the label, so core's mobile `.form-table span.description { display: inline }`
+   never reaches it.
+   <div class="axle-choice"><label><input type="radio"> Everything</label><p class="description">…</p></div> */
+
+.axle-ui .axle-choice + .axle-choice {
+	margin-top: 4px;
+}
+
+.axle-ui .axle-choice > .description {
+	margin: 0;
+	padding-inline-start: 1.5rem;
 }
 
 /* Diff: one value before and after. <div class="axle-diff"><del><span class="screen-reader-text">Before:</span> …</del><ins><span class="screen-reader-text">After:</span> …</ins></div> */
@@ -430,7 +520,7 @@
 	text-decoration: none;
 	white-space: pre-wrap;
 	word-break: break-word;
-	border-left: 4px solid;
+	border-inline-start: 4px solid;
 	border-radius: 2px;
 }
 
@@ -459,13 +549,27 @@
 	color: #1d2327;
 }
 
-/* Scroll: a wide table inside a card on a narrow screen. <div class="axle-scroll" tabindex="0" role="region" aria-label="…"><table class="widefat striped">…</table></div> */
+/* Scroll: a wide table inside a card on a narrow screen. <div class="axle-scroll" tabindex="0" role="region" aria-label="…"><table class="widefat striped">…</table></div>
+   A table with actions or more than three columns uses core's list-table markup
+   instead, so it folds to its primary column at 782 px and below (see DESIGN.md). */
 
 .axle-ui .axle-scroll {
 	overflow-x: auto;
 }
 
+/* Below core's floated search box and views: a scroll box starts a new block
+   formatting context, so it would sit beside the floats instead of under them. */
+.axle-ui .search-box ~ .axle-scroll,
+.axle-ui .subsubsub ~ .axle-scroll {
+	clear: both;
+}
+
+/* Keyboard focus only: a mouse click inside the table focuses the region too. */
 .axle-ui .axle-scroll:focus {
+	outline: 0;
+}
+
+.axle-ui .axle-scroll:focus-visible {
 	outline: 2px solid var(--axle-accent);
 	outline-offset: 1px;
 }
@@ -487,7 +591,7 @@
 	.axle-ui .axle-diff ins,
 	.axle-ui .axle-confirm {
 		border: 1px solid;
-		border-left-width: 4px;
+		border-inline-start-width: 4px;
 	}
 }
 
@@ -499,5 +603,15 @@
 
 	.axle-ui .axle-facts dd {
 		margin-bottom: var(--axle-space);
+	}
+
+	/* Core stacks checkbox labels on phones; choices follow. */
+	.axle-ui .axle-choices {
+		flex-direction: column;
+	}
+
+	/* Core's phone checkboxes and radios are 1.5625rem wide. */
+	.axle-ui .axle-choice > .description {
+		padding-inline-start: 2.125rem;
 	}
 }

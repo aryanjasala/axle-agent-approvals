@@ -337,7 +337,7 @@ final class Approvals {
 	}
 
 	/**
-	 * Runs an ability.
+	 * Runs a held ability with its stored input, or says it is no longer registered.
 	 *
 	 * @param string $name  Ability name.
 	 * @param mixed  $input Input.

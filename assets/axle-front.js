@@ -9,10 +9,10 @@
 	}
 	window.axleFrontReady = true;
 
-	var html = document.documentElement;
+	const html = document.documentElement;
 
 	function adminBarHeight() {
-		var bar = document.getElementById( 'wpadminbar' );
+		const bar = document.getElementById( 'wpadminbar' );
 		if ( ! bar || 'fixed' !== window.getComputedStyle( bar ).position ) {
 			return 0;
 		}
@@ -20,9 +20,9 @@
 	}
 
 	function measure() {
-		var top = 0;
-		var bottom = 0;
-		var admin = adminBarHeight();
+		let top = 0;
+		let bottom = 0;
+		const admin = adminBarHeight();
 
 		document.querySelectorAll( '.axle-front-bar' ).forEach( function ( bar ) {
 			if ( bar.hidden || 'none' === window.getComputedStyle( bar ).display ) {
@@ -50,7 +50,7 @@
 	function start() {
 		measure();
 		if ( 'ResizeObserver' in window ) {
-			var observer = new window.ResizeObserver( measure );
+			const observer = new window.ResizeObserver( measure );
 			document.querySelectorAll( '.axle-front-bar' ).forEach( function ( bar ) {
 				observer.observe( bar );
 			} );
@@ -64,5 +64,5 @@
 		start();
 	}
 
-	window.axleFront = { measure: measure };
+	window.axleFront = { measure };
 }() );

@@ -2,7 +2,7 @@
 
 Axle Agent Approvals governs agents. It holds, refuses and logs the calls agents make through abilities and the REST API, and it adds no way in of its own: it registers no abilities and no REST routes. Approving, rejecting, rolling back and changing policies happen in wp-admin, by a signed-in person with the capability and a nonce, or with WP-CLI on the server.
 
-## How a call becomes an agent call
+## Agent calls
 
 A call counts as an agent's when it carries a sign of an agent:
 
@@ -19,7 +19,7 @@ add_filter( 'axle_agent_approvals_is_agent_request', function ( $is_agent, array
 
 Each agent has an **identity**: `app:<uuid>` for an application password, so each one is its own agent, or `user:<id>` without one. The label is the application password's name, or the user's login. MCP calls over HTTP also carry their MCP session.
 
-## What happens to a call
+## Deciding a call
 
 | Kind | What counts | Default |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ The policy engine decides each call in this order:
 
 `axle_agent_approvals_policy` then has the last word on every call, except that it cannot let a write through while agents are paused.
 
-A call another plugin refuses before Axle Agent Approvals sees it, such as a write Site Read-Only Mode stops during a freeze, is still logged, as **refused** with the other plugin's error code. So is an allowed call that another plugin refuses from inside with one of the codes in `axle_agent_approvals_refusal_codes`.
+A call another plugin refuses before Axle Agent Approvals sees it, such as a write Axle Read-Only Mode stops during a freeze, is still logged, as **refused** with the other plugin's error code. So is an allowed call that another plugin refuses from inside with one of the codes in `axle_agent_approvals_refusal_codes`.
 
 ### Rules
 
@@ -125,7 +125,7 @@ When a call is held, approvers hear about it by email and, if you set one, by we
 - **Bursts.** The first request after a quiet spell goes out at once. Requests that arrive within the group time (5 minutes by default) of the last message wait and go out together as one email per approver and one webhook message. Requests decided in the meantime are left out. `0` sends each one at once.
 - **Reminders.** The hourly clean-up reminds approvers once about each request that expires within 4 hours. A request waits a day by default. The setting is in hours; `0` turns reminders off. A lead longer than half the waiting time counts as half of it.
 - **Per person.** On their own profile, each approver turns off the email, the reminder and the count in the toolbar. `wp axle-agent-approvals notify-user <user>` does the same. Agents cannot change them.
-- **Who is told.** Only approvers who could open what the call touches, as in [Who may decide a request](#who-may-decide-a-request). The webhook has no person, so it shows details only for objects the user who saved it could open. For other requests it carries the request ID and the link. Nobody who is not an approver is told anything.
+- **Who is told.** Only approvers who could open what the call touches, as in [Approver rights](#approver-rights). The webhook has no person, so it shows details only for objects the user who saved it could open. For other requests it carries the request ID and the link. Nobody who is not an approver is told anything.
 - **Webhook.** Set the address on **Tools > AI Agents > Policies**, pick JSON or Slack, and use **Save and send a test**. The address must be `http` or `https`, and WordPress refuses private network addresses. The last result shows next to the field, and Site Health warns while the webhook fails. Email is not affected when it does.
 
 The JSON body:
@@ -261,7 +261,7 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_undo_url` | filter | `( string $url )`. Where to undo changes a rollback cannot. Default Activity Log with Undo's screen when it is active |
 | `axle_agent_approvals_call_logged` | action | `( array $row )`. An agent call was written to the log |
 | `axle_agent_approvals_call_denied` | action | `( array $call, array $identity, array $decision )`. A call was refused by a rule, the pause or the rate limit |
-| `axle_agent_approvals_call_refused` | action | `( array $call, array $identity, WP_Error $error )`. Another plugin refused an agent call before it ran, such as Site Read-Only Mode during a freeze |
+| `axle_agent_approvals_call_refused` | action | `( array $call, array $identity, WP_Error $error )`. Another plugin refused an agent call before it ran, such as Axle Read-Only Mode during a freeze |
 | `axle_agent_approvals_request_held` | action | `( array $request, array $call, array $decision )`. A call was held for approval |
 | `axle_agent_approvals_request_approved` | action | `( array $request, int $approver_id )`. Before an approved call runs |
 | `axle_agent_approvals_request_rejected` | action | `( array $request, int $approver_id, string $reason )`. A held call was rejected |
@@ -364,7 +364,7 @@ wp axle-agent-approvals restore-capability                # give the approver ca
 
 On the **Policies** tab, **Try this policy** replays the calls in the audit log (30 days by default, at most 20,000 calls, the newest if there are more) against the rules, defaults and rate limit as they are in the form, and against the policies live today. It shows per agent how many calls would be allowed, held for approval, refused or rate limited, which of them change ("14 calls that ran would have waited for approval") and example calls behind each change. Nothing is saved and no call is run. The form keeps the draft, so **Save policies** saves exactly what was tried.
 
-The replay calls `Policy::resolve()`, the same function live calls use, so the two cannot drift apart. The rate limit is counted over the replayed calls, one minute at a time. The replay leaves out the pause, and anything the `axle_agent_approvals_policy` filter decides in code. Rules defined in code with `axle_agent_approvals_rules` stay in the draft. Calls that ran after approval, calls another plugin refused and this plugin's own abilities are not replayed.
+The replay calls `Policy::resolve()`, the same function live calls use. The rate limit is counted over the replayed calls, one minute at a time. The replay leaves out the pause, and anything the `axle_agent_approvals_policy` filter decides in code. Rules defined in code with `axle_agent_approvals_rules` stay in the draft. Calls that ran after approval, calls another plugin refused and this plugin's own abilities are not replayed.
 
 ```sh
 wp axle-agent-approvals simulate --policy=tighter.json --days=14
@@ -377,7 +377,7 @@ The policy file is JSON with `rules`, `defaults` and `rate_limit`. Anything left
 
 When the same agent's same kind of call (an ability name, or a REST method and route with ID segments turned into `*`) has been approved 5 times in the last 30 days and never rejected, and it still waits for approval, the **Requests** tab suggests an allow rule for that agent. The card shows the replay of the rule over the same days. **Always allow it** adds the rule as the first rule and shows an **Undo** link. **Not now** hides the suggestion for you. Suggestions are only shown to people who may change policies, and nothing is applied by itself.
 
-## Who may decide a request
+## Approver rights
 
 The approver capability opens the queue. Deciding a request, and seeing its preview, input or result, also needs the capabilities for what the call would do, because an approved call runs as the agent's user. `Review::caps()` holds the one list every path uses: the Requests tab, the editor panel, emails, the webhook and WP-CLI.
 

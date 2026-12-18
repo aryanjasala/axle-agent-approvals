@@ -4,7 +4,7 @@ Tags: ai, mcp, approval, audit log, security
 Requires at least: 6.9
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -12,9 +12,9 @@ Hold risky AI agent actions until a person approves them, see what they would ch
 
 == Description ==
 
-AI agents now work on WordPress sites through the Abilities API, the MCP adapter and application passwords. You can already limit which abilities an agent may call. What is missing is a person in the loop: a way to stop a risky call before it runs, see exactly what it would change, and undo what an agent did in a session.
+AI agents now work on WordPress sites through the Abilities API, the MCP adapter and application passwords. You can already limit which abilities an agent may call. Axle Agent Approvals adds a person in the loop: it stops a risky call before it runs, shows what it would change, and lets you undo what an agent did in a session.
 
-Axle Agent Approvals adds that. It governs agents: it only holds, refuses and records what they do. It adds no abilities, no REST routes and no other way into your site. Approving, rejecting, rolling back and changing policies happen in wp-admin, by a signed-in person with the right capability, or with WP-CLI on the server.
+It governs agents: it only holds, refuses and records what they do. It adds no abilities, no REST routes and no other way into your site. Approving, rejecting, rolling back and changing policies happen in wp-admin, by a signed-in person with the right capability, or with WP-CLI on the server.
 
 **Set it up from scratch:**
 
@@ -66,7 +66,7 @@ Axle Agent Approvals adds that. It governs agents: it only holds, refuses and re
 **Try a policy before you switch it on:**
 
 * On the Policies tab, **Try this policy** replays the last 30 days of the log against the rules in the form. It shows, per agent, how many calls would be allowed, held, refused or rate limited, and what changes from today, such as "14 calls that ran would have waited for approval", with example calls. Nothing is saved.
-* The replay uses the same decision code as live calls, so it cannot drift from what really happens.
+* The replay uses the same decision code as live calls.
 * When you approve the same kind of call from an agent five times and never reject it, the queue suggests an allow rule and shows what it would have done. You accept it, and can undo it.
 
 **Approvers need the rights for what the call would do:**
@@ -80,7 +80,7 @@ Axle Agent Approvals adds that. It governs agents: it only holds, refuses and re
 * Download a session as a JSON file with its calls, decisions, approvers and timings, signed by your site. `wp axle-agent-approvals verify-evidence` says whether it changed.
 * Approvers see the number of waiting requests in the toolbar (also on phones), the menu and the browser tab title, which follows the queue without a reload. The number counts only the requests that person may open and decide, so one approver never learns about another's.
 
-**Approvals where people are:**
+**Notifications:**
 
 * When a call is held, approvers get an email, and a webhook message in JSON or Slack format if you set an address on the Policies tab. It has the agent, the call, the dry-run summary with secrets removed and a link.
 * The link opens the request in wp-admin. You sign in and confirm there. Nothing is approved from a message.
@@ -90,7 +90,7 @@ Axle Agent Approvals adds that. It governs agents: it only holds, refuses and re
 
 Free and open source under the GPL. No pro version, no upsells, no ads in wp-admin, no tracking. And it stays that way.
 
-= Why WordPress 6.9 =
+= WordPress versions =
 
 Agents act through the Abilities API, which arrived in WordPress 6.9. On 7.1 and later the plugin checks each ability through the `wp_pre_execute_ability` filter; on 6.9 and 7.0 it wraps each ability's callback instead. If the Abilities API is missing, for example after a downgrade, the plugin keeps checking agent writes through the REST API, and its screen says that ability calls are not checked. The MCP adapter plugin is optional: without it, agents connect with an application password.
 
@@ -196,6 +196,12 @@ Yes, per site. Each site has its own policies, queue and log.
 6. The block editor: "Content assistant changed this", what changed, and Undo this change for this post only.
 
 == Changelog ==
+
+= 1.1.0 =
+* New: wrap long code values on small screens
+
+= 1.0.1 =
+* Fix: rename to Axle Agent Approvals and address WordPress.org review
 
 = 1.0.0 =
 * First release.

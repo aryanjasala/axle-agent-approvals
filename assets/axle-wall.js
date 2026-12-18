@@ -4,6 +4,8 @@
  * becomes a notice with the action, in the block editor and in wp-admin.
  * Loaded by AxleUi::enqueue_wall(). Every Axle plugin shares the one middleware.
  * Generated from _dev/repo-template. Do not edit it in a plugin.
+ *
+ * @param {Object} wp The WordPress script globals, window.wp.
  */
 ( function ( wp ) {
 	if ( ! wp || ! wp.apiFetch || window.axleWallReady ) {
@@ -11,7 +13,7 @@
 	}
 	window.axleWallReady = true;
 
-	var l10n = window.axleWallL10n || { sent: 'Request sent.', failed: 'The request could not be sent. Try again.' };
+	const l10n = window.axleWallL10n || { sent: 'Request sent.', failed: 'The request could not be sent. Try again.' };
 
 	function inEditor() {
 		return Boolean( document.querySelector( '.block-editor, .edit-post-layout, .edit-site, .editor-editor-interface' ) );
@@ -28,19 +30,19 @@
 	}
 
 	function adminNotice( text, tone, action ) {
-		var wrap = document.querySelector( '#wpbody-content .wrap' ) || document.querySelector( '#wpbody-content' );
+		const wrap = document.querySelector( '#wpbody-content .wrap' ) || document.querySelector( '#wpbody-content' );
 		if ( ! wrap ) {
 			return;
 		}
-		var box = document.createElement( 'div' );
+		const box = document.createElement( 'div' );
 		box.className = 'notice notice-' + tone + ' axle-wall-notice';
-		var p = document.createElement( 'p' );
+		const p = document.createElement( 'p' );
 		p.appendChild( document.createTextNode( text + ' ' ) );
 		if ( action ) {
 			p.appendChild( action );
 		}
 		box.appendChild( p );
-		var heading = wrap.querySelector( 'h1' );
+		const heading = wrap.querySelector( 'h1' );
 		if ( heading && heading.parentNode === wrap ) {
 			heading.insertAdjacentElement( 'afterend', box );
 		} else {
@@ -70,23 +72,28 @@
 	}
 
 	function show( wall ) {
-		var label = wall.action_label;
-		var hasUrl = label && wall.action_url;
-		var hasRoute = label && wall.request_route;
+		const label = wall.action_label;
+		const hasUrl = label && wall.action_url;
+		const hasRoute = label && wall.request_route;
 
 		if ( inEditor() && notices() ) {
-			var actions = [];
+			const actions = [];
 			if ( hasUrl ) {
-				actions.push( { label: label, url: wall.action_url } );
+				actions.push( { label, url: wall.action_url } );
 			} else if ( hasRoute ) {
-				actions.push( { label: label, onClick: function () { request( wall ); } } );
+				actions.push( {
+					label,
+					onClick() {
+						request( wall );
+					},
+				} );
 			}
-			notices().createWarningNotice( wall.message, { id: 'axle-wall-' + ( wall.plugin || 'axle' ), actions: actions, isDismissible: true } );
+			notices().createWarningNotice( wall.message, { id: 'axle-wall-' + ( wall.plugin || 'axle' ), actions, isDismissible: true } );
 			speak( wall.message );
 			return;
 		}
 
-		var action = null;
+		let action = null;
 		if ( hasUrl ) {
 			action = document.createElement( 'a' );
 			action.className = 'button button-primary';
@@ -109,7 +116,7 @@
 
 	wp.apiFetch.use( function ( options, next ) {
 		return next( options ).catch( function ( error ) {
-			var wall = error && error.data && error.data.axle_wall;
+			const wall = error && error.data && error.data.axle_wall;
 			if ( wall && wall.message ) {
 				show( wall );
 			}
@@ -117,5 +124,5 @@
 		} );
 	} );
 
-	window.axleWall = { show: show };
+	window.axleWall = { show };
 }( window.wp ) );
