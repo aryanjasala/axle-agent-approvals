@@ -184,7 +184,7 @@ The index behind it is the `{prefix}axle_agent_approvals_posts` table, written w
 
 ### Waiting counts
 
-The toolbar item, the menu bubble, the tab title and the Requests tab count only the waiting requests the signed-in person may open and decide. An approver who cannot edit a draft does not count the request that touches it, and sees no title for it. The count is cached per person until a request changes, over the newest 500 waiting requests (`axle_agent_approvals_count_scan_limit`). WP-CLI, which has no signed-in person, shows the whole queue.
+The toolbar item, the menu bubble, the tab title and the Requests tab count only the waiting requests the signed-in person may open and decide. An approver who cannot edit a draft does not count the request that touches it, and sees no title for it. The count is cached per person until a request changes, over the newest 500 waiting requests (`axle_agent_approvals_count_scan_limit`). Only the columns the access check needs are read, a route's permission check runs once per request for the whole queue, and a site with no persistent object cache keeps the number in a short transient (`axle_agent_approvals_count_cache_ttl`). WP-CLI, which has no signed-in person, shows the whole queue.
 
 ### Revoked credentials
 
@@ -229,6 +229,7 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_preview_settings` | filter | `( string[] $options )`. Settings whose values a preview shows. Default the core settings of Settings > General, Writing and Reading |
 | `axle_agent_approvals_approval_caps` | filter | `( array[]\|null $caps, array $request )`. The capabilities an approver needs to decide a call, each a capability and its arguments. Null applies the strictest rule |
 | `axle_agent_approvals_hold_self_changes` | filter | `( bool $hold, array $call )`. Whether an agent's REST call that would deactivate, delete or update this plugin waits for a person. Default true. Never applies to people in wp-admin |
+| `axle_agent_approvals_count_cache_ttl` | filter | `( int $seconds )`. How long a person's waiting count is kept between page loads on a site with no persistent object cache. Default 60, 0 to 3600 |
 | `axle_agent_approvals_payload_limit` | filter | `( int $bytes, string $context )`. Most bytes stored per `input`, `result` (16384) or `dry_run` (65536). Bigger values become a marked preview |
 | `axle_agent_approvals_retention_days` | filter | `( int $days )`. Days log entries and decided requests are kept. Default 30 |
 | `axle_agent_approvals_dry_run` | filter | `( array\|null $preview, array $call )`. Your own preview: `summary`, `changes` (`field`, `before`, `after`), optional `object` (`type`, `id`, `label`, `url`) |
