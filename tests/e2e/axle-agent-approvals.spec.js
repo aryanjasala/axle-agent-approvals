@@ -1073,4 +1073,27 @@ test.describe( 'Axle Agent Approvals', () => {
 			await bot.context.dispose();
 		} );
 	} );
+
+	test.describe( 'held input at rest', () => {
+		test( 'a held call waits sealed in the table and still runs as sent when approved', async () => {
+			const id = newPost( 'Sealed before', [ '--post_content=Body' ] );
+			wp( 'axle-agent-approvals', 'add-rule', `POST /wp/v2/posts/${ id }`, 'require_approval' );
+			const bot = await agent( 'sealed-bot' );
+			try {
+				const held = await bot.call( 'POST', `/wp/v2/posts/${ id }`, { title: 'Sealed after secret-value-123' } );
+				expect( held.status ).toBe( 202 );
+				const requestId = held.body.data.request_id;
+
+				const stored = one( `SELECT input FROM wp_axle_agent_approvals_requests WHERE id = ${ requestId }` );
+				expect( stored.startsWith( 'aa1:' ) ).toBe( true );
+				expect( stored ).not.toContain( 'secret-value-123' );
+
+				wp( 'axle-agent-approvals', 'approve', String( requestId ) );
+				expect( post( id, 'post_title' ) ).toBe( 'Sealed after secret-value-123' );
+				expect( one( `SELECT input FROM wp_axle_agent_approvals_requests WHERE id = ${ requestId }` ).startsWith( 'aa1:' ) ).toBe( false );
+			} finally {
+				await bot.context.dispose();
+			}
+		} );
+	} );
 } );
