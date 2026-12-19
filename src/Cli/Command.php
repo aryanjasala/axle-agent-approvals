@@ -271,7 +271,6 @@ final class Command {
 		$row = $this->requests->get( (int) $args[0] );
 		if ( ! $row ) {
 			\WP_CLI::error( 'No request with that ID.' );
-			return;
 		}
 
 		$data            = self::request_row( $row );
@@ -302,7 +301,6 @@ final class Command {
 		$result = $this->approvals->approve( (int) $args[0], get_current_user_id() );
 		if ( is_wp_error( $result ) ) {
 			\WP_CLI::error( $result->get_error_message() );
-			return;
 		}
 
 		if ( Requests::FAILED === $result['status'] ) {
@@ -331,7 +329,6 @@ final class Command {
 		$result = $this->approvals->reject( (int) $args[0], get_current_user_id(), (string) ( $assoc_args['reason'] ?? '' ) );
 		if ( is_wp_error( $result ) ) {
 			\WP_CLI::error( $result->get_error_message() );
-			return;
 		}
 
 		\WP_CLI::success( sprintf( 'Request %d was rejected.', (int) $result['id'] ) );
@@ -424,7 +421,6 @@ final class Command {
 			$since = isset( $assoc_args['since'] ) ? strtotime( (string) $assoc_args['since'] ) : $this->log->latest_session_start( $identity );
 			if ( false === $since ) {
 				\WP_CLI::error( 'Could not read --since. Try "2 hours ago" or "2026-10-23 09:00".' );
-				return;
 			}
 			$scope = $identity;
 			$rows  = $since ? $this->log->identity_rows( $identity, (int) $since ) : array();
@@ -491,7 +487,6 @@ final class Command {
 		$post = get_post( (int) $args[0] );
 		if ( ! $post || ! $this->editor ) {
 			\WP_CLI::error( 'No post with that ID.' );
-			return;
 		}
 
 		// WP-CLI has no signed-in person, so this shows the change; held requests need an approver and are left out.
@@ -536,14 +531,12 @@ final class Command {
 		$post_id = (int) $args[0];
 		if ( ! $this->editor || ! get_post( $post_id ) ) {
 			\WP_CLI::error( 'No post with that ID.' );
-			return;
 		}
 
 		\WP_CLI::confirm( sprintf( 'Undo the latest agent change to post %d?', $post_id ), $assoc_args );
 		$result = $this->editor->undo_change( $post_id, 0, ! empty( $assoc_args['force'] ), get_current_user_id() );
 		if ( is_wp_error( $result ) ) {
 			\WP_CLI::error( $result->get_error_message() );
-			return;
 		}
 
 		\WP_CLI::success( sprintf( 'Post %1$d was %2$s.', $post_id, (string) $result['action'] ) );
@@ -844,7 +837,6 @@ final class Command {
 
 		if ( ! $rule ) {
 			\WP_CLI::error( 'That rule is not valid. A scope other than default needs --subject.' );
-			return;
 		}
 
 		\WP_CLI::success( sprintf( 'Added rule %s.', $rule['id'] ) );
@@ -865,7 +857,6 @@ final class Command {
 	public function delete_rule( $args ): void {
 		if ( ! $this->settings->delete_rule( (string) $args[0] ) ) {
 			\WP_CLI::error( 'No saved rule with that ID.' );
-			return;
 		}
 
 		\WP_CLI::success( 'Rule removed.' );
@@ -942,7 +933,6 @@ final class Command {
 		if ( isset( $assoc_args['webhook-format'] ) ) {
 			if ( ! in_array( $assoc_args['webhook-format'], array( 'json', 'slack' ), true ) ) {
 				\WP_CLI::error( '--webhook-format must be json or slack.' );
-				return;
 			}
 			$changes['webhook_format'] = (string) $assoc_args['webhook-format'];
 		}
@@ -957,7 +947,6 @@ final class Command {
 			if ( isset( $assoc_args[ $kind ] ) ) {
 				if ( ! in_array( $assoc_args[ $kind ], Settings::ACTIONS, true ) ) {
 					\WP_CLI::error( sprintf( '--%s must be allow, deny or require_approval.', $kind ) );
-					return;
 				}
 				$defaults[ $kind ]   = (string) $assoc_args[ $kind ];
 				$changes['defaults'] = $defaults;
@@ -998,12 +987,10 @@ final class Command {
 		$webhook = new Webhook( $this->settings );
 		if ( ! $webhook->configured() ) {
 			\WP_CLI::error( 'No webhook is set. Use: wp axle-agent-approvals settings --webhook-url=<url>' );
-			return;
 		}
 
 		if ( ! $webhook->test() ) {
 			\WP_CLI::error( 'The test message was not delivered: ' . ( Webhook::status()['message'] ?? '' ) );
-			return;
 		}
 
 		\WP_CLI::success( 'The test message was delivered.' );
@@ -1055,7 +1042,6 @@ final class Command {
 		}
 		if ( ! $user ) {
 			\WP_CLI::error( 'No user found.' );
-			return;
 		}
 
 		$changes = array();
@@ -1094,7 +1080,6 @@ final class Command {
 	public function remind(): void {
 		if ( ! $this->notifier ) {
 			\WP_CLI::error( 'Notifications are not available.' );
-			return;
 		}
 
 		\WP_CLI::success( sprintf( '%d request(s) reminded.', $this->notifier->remind() ) );

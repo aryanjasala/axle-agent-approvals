@@ -359,7 +359,7 @@ final class Page implements Service {
 		$confirm = $paused ? '' : __( 'This refuses every agent write on the site until someone resumes them. Agents can still read. You can undo it with the Resume button.', 'axle-agent-approvals' );
 
 		if ( $banner !== $paused ) {
-			if ( ! $banner && $paused ) {
+			if ( ! $banner ) {
 				echo '<span class="axle-status"><span class="axle-badge axle-badge--warning">' . esc_html__( 'Paused', 'axle-agent-approvals' ) . '</span></span>';
 			}
 			return;
