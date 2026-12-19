@@ -438,12 +438,23 @@ final class Command {
 		$items   = array();
 		foreach ( $plan['posts'] as $item ) {
 			if ( ! empty( $item['edited'] ) && ! empty( $assoc_args['include-edited'] ) ) {
-				$include[] = (int) $item['post_id'];
+				$include[] = (string) $item['post_id'];
 			}
 			$items[] = array(
 				'post_id' => $item['post_id'],
 				'title'   => $item['title'],
-				'action'  => $item['possible'] && ( empty( $item['edited'] ) || in_array( (int) $item['post_id'], $include, true ) ) ? $item['action'] : 'skip',
+				'action'  => $item['possible'] && ( empty( $item['edited'] ) || in_array( (string) $item['post_id'], $include, true ) ) ? $item['action'] : 'skip',
+				'note'    => $item['note'],
+			);
+		}
+		foreach ( $plan['data'] as $item ) {
+			if ( ! empty( $item['edited'] ) && ! empty( $assoc_args['include-edited'] ) ) {
+				$include[] = (string) $item['id'];
+			}
+			$items[] = array(
+				'post_id' => '',
+				'title'   => $item['label'],
+				'action'  => $item['possible'] && ( empty( $item['edited'] ) || in_array( (string) $item['id'], $include, true ) ) ? 'restore' : 'skip',
 				'note'    => $item['note'],
 			);
 		}
@@ -469,7 +480,43 @@ final class Command {
 
 		\WP_CLI::confirm( 'Roll back these changes?', $assoc_args );
 		$result = $this->rollback->run( $plan, $scope, $include );
-		\WP_CLI::success( sprintf( 'Restored %d, moved to the trash %d, failed %d, skipped %d, left alone because a person saved them since %d.', $result['restored'], $result['trashed'], $result['failed'], $result['skipped'], $result['edited'] ) );
+		\WP_CLI::success( sprintf( 'Restored %d, moved to the trash %d, failed %d, skipped %d, left alone because a person saved them since %d, settings, custom fields and term lists put back %d.', $result['restored'], $result['trashed'], $result['failed'], $result['skipped'], $result['edited'], $result['values'] ) );
+	}
+
+	/**
+	 * Puts back what the last rollback of a session replaced in settings, custom
+	 * fields and term lists, which is the agent's version. Posts are not part of
+	 * this: their earlier versions are in the revisions.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <session>
+	 * : The session key, or the identity the rollback used.
+	 *
+	 * [--yes]
+	 * : Do not ask for confirmation.
+	 *
+	 * @subcommand rollback-undo
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Options.
+	 */
+	public function rollback_undo( $args, $assoc_args ): void {
+		$scope = (string) $args[0];
+		$count = Rollback::redo_count( $scope );
+		if ( ! $count ) {
+			\WP_CLI::error( 'There is nothing to put back for this session.' );
+			return;
+		}
+
+		\WP_CLI::confirm( sprintf( 'Put back the agent\'s version of %d settings, custom fields and term lists?', $count ), $assoc_args );
+		$result = $this->rollback->redo( $scope );
+		if ( is_wp_error( $result ) ) {
+			\WP_CLI::error( $result->get_error_message() );
+			return;
+		}
+
+		\WP_CLI::success( sprintf( 'Put back %d, failed %d, left alone %d.', $result['restored'], $result['failed'], $result['denied'] ) );
 	}
 
 	/**
