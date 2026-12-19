@@ -407,7 +407,7 @@ test.describe( 'Axle Agent Approvals', () => {
 		const plan = page.locator( '.axle-agent-approvals-plan' );
 		await expect( plan ).toContainText( 'Restores the revision saved before the agent changed it' );
 		await expect( plan ).toContainText( 'Created by the agent. Moves to the trash.' );
-		await expect( plan.locator( '.axle-agent-approvals-other' ) ).toContainText( '/wp/v2/settings' );
+		await expect( plan.locator( '.axle-agent-approvals-plan-data' ) ).toContainText( 'Setting blogdescription' );
 
 		await page.getByRole( 'button', { name: 'Roll back session' } ).click();
 		await page.locator( '.axle-confirm' ).getByRole( 'button', { name: 'Roll back session' } ).click();
