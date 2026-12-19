@@ -87,6 +87,8 @@ A site is never left without an approver. If something takes `axle_agent_approva
 
 Once a request is decided, its input is stored with secrets removed.
 
+If the site's salts change while a request waits, its input can no longer be opened. It cannot be approved (the person is told why) and can only be rejected or left to expire. Without libsodium the input is stored as before.
+
 Requests are decided only on the Requests tab, in the editor panel (both wp-admin, with the login cookie and a nonce) and with WP-CLI. There is no ability or REST route for it, and the editor panel's actions also refuse any caller signed in with an application password or coming through MCP, so an agent cannot approve its own request, or another agent's.
 
 ### Dry-run previews
@@ -230,6 +232,7 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_approval_caps` | filter | `( array[]\|null $caps, array $request )`. The capabilities an approver needs to decide a call, each a capability and its arguments. Null applies the strictest rule |
 | `axle_agent_approvals_hold_self_changes` | filter | `( bool $hold, array $call )`. Whether an agent's REST call that would deactivate, delete or update this plugin waits for a person. Default true. Never applies to people in wp-admin |
 | `axle_agent_approvals_payload_limit` | filter | `( int $bytes, string $context )`. Most bytes stored per `input`, `result` (16384) or `dry_run` (65536). Bigger values become a marked preview |
+| `axle_agent_approvals_input_key` | filter | `( string $secret )`. The secret the input of held requests is sealed with. Default derived from the secure-auth salt. Changing it makes waiting requests unreadable |
 | `axle_agent_approvals_retention_days` | filter | `( int $days )`. Days log entries and decided requests are kept. Default 30 |
 | `axle_agent_approvals_dry_run` | filter | `( array\|null $preview, array $call )`. Your own preview: `summary`, `changes` (`field`, `before`, `after`), optional `object` (`type`, `id`, `label`, `url`) |
 | `axle_agent_approvals_ability_preview` | filter | `( array $preview, string $name, mixed $input )`. The preview of an ability without its own: `supported` (false) and `summary` from the ability's label and description |
@@ -426,7 +429,7 @@ Uninstalling drops all three tables, deletes the options and user meta, removes 
 The log and the queue hold user IDs, IP addresses and what agents sent, which can be personal data. So:
 
 - secrets are removed before anything reaches the log, a stored preview, a screen, an email, the webhook, the privacy export or the evidence file: values under secret-looking keys (key, secret, token, password, auth, credential, private, signature, salt, api, cookie, session, nonce and more), JSON inside strings decoded and checked the same way, serialized PHP with a secret-looking key hidden whole without being unserialized, and anything that looks like a credential wherever it appears (bearer and basic tokens, prefixed API keys, JWTs, application passwords, long random hex or base64)
-- a held request keeps its full input until it is decided, so it can run as sent, and that input is only shown with secrets removed
+- a held request keeps its full input until it is decided, so it can run as sent. The input is sealed in the table (libsodium, with a key made from the secure-auth salt), so a copy of the database without `wp-config.php` does not carry keys or passwords in the clear, and it is only shown with secrets removed
 - a settings preview shows values only for the core settings of Settings > General, Writing and Reading and for true or false switches; any other setting is only said to change, with its length, and a setting whose name or schema looks secret is not even read
 - **Tools > Export Personal Data** lists a user's agent calls and held requests, the agent changes they undid, and their notification settings
 - **Tools > Erase Personal Data** removes the user, IP address and input from their calls and requests, and their name from the changes they undid, keeping a record that the calls happened, and rejects their pending requests
