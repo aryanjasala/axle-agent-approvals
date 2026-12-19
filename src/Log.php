@@ -172,6 +172,48 @@ final class Log {
 	}
 
 	/**
+	 * Calls an identity started in the last minute, counted when each call is
+	 * decided, so a burst of parallel requests sees its own calls before any of
+	 * them is logged. Lives in the object cache, or in a transient without one.
+	 *
+	 * @param string $identity  Identity key.
+	 * @param bool   $increment Count one more call.
+	 * @return int Calls counted before this one.
+	 */
+	public function burst( string $identity, bool $increment = false ): int {
+		$key = 'burst_' . md5( $identity );
+
+		if ( function_exists( 'wp_using_ext_object_cache' ) && wp_using_ext_object_cache() ) {
+			$count = (int) wp_cache_get( $key, self::CACHE_GROUP );
+			if ( $increment ) {
+				// add() only sets it when missing, and incr() is atomic in a real cache.
+				wp_cache_add( $key, 0, self::CACHE_GROUP, MINUTE_IN_SECONDS );
+				wp_cache_incr( $key, 1, self::CACHE_GROUP );
+			}
+
+			return $count;
+		}
+
+		$state = get_transient( 'axle_agent_approvals_' . $key );
+		$state = is_array( $state ) && isset( $state['start'], $state['n'] ) && time() - (int) $state['start'] < MINUTE_IN_SECONDS ? $state : array(
+			'start' => time(),
+			'n'     => 0,
+		);
+		if ( $increment ) {
+			set_transient(
+				'axle_agent_approvals_' . $key,
+				array(
+					'start' => (int) $state['start'],
+					'n'     => (int) $state['n'] + 1,
+				),
+				MINUTE_IN_SECONDS
+			);
+		}
+
+		return (int) $state['n'];
+	}
+
+	/**
 	 * Seconds until an identity over its rate limit may call again: when the
 	 * oldest call counted in the last minute drops out of the window.
 	 *
