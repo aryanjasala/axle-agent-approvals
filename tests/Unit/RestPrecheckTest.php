@@ -47,7 +47,14 @@ final class RestPrecheckTest extends AgentTestCase {
 	 */
 	private function request( string $method, string $route, array $files = array() ) {
 		return new class( $method, $route, $files ) {
-			public function __construct( private $m, private $r, private $f ) {} // phpcs:ignore
+			private $m;
+			private $r;
+			private $f;
+			public function __construct( $m, $r, $f ) {
+				$this->m = $m;
+				$this->r = $r;
+				$this->f = $f;
+			}
 			public function get_route() {
 				return $this->r;
 			}
