@@ -1092,4 +1092,37 @@ test.describe( 'Axle Agent Approvals', () => {
 			await bot.context.dispose();
 		} );
 	} );
+
+	test.describe( 'roll back what is not a post', () => {
+		test( 'a rollback puts back a setting and a category, and a second step puts the agent version back', async ( { page } ) => {
+			const bot = await agent( 'data-bot' );
+			const id = newPost( 'Categorised post' );
+			const before = wp( 'option', 'get', 'blogdescription' );
+			const categoryId = Number( wp( 'term', 'create', 'category', 'Agent category', '--porcelain' ) );
+			try {
+				expect( ( await bot.call( 'POST', '/wp/v2/settings', { description: 'Changed by the data bot' } ) ).status ).toBe( 200 );
+				expect( ( await bot.call( 'POST', `/wp/v2/posts/${ id }`, { categories: [ categoryId ] } ) ).status ).toBe( 200 );
+
+				await page.goto( `${ SCREEN }&tab=sessions` );
+				await page.locator( 'tr', { hasText: 'data-bot (admin)' } ).getByRole( 'link', { name: 'Review' } ).click();
+				const plan = page.locator( '.axle-agent-approvals-plan' );
+				await expect( plan.locator( '.axle-agent-approvals-plan-data' ) ).toContainText( 'Setting blogdescription' );
+				await expect( plan.locator( '.axle-agent-approvals-plan-data' ) ).toContainText( 'Terms (category)' );
+
+				await page.getByRole( 'button', { name: 'Roll back session' } ).click();
+				await page.locator( '.axle-confirm' ).getByRole( 'button', { name: 'Roll back session' } ).click();
+				await expect( page.locator( '.notice-success' ) ).toContainText( 'put back' );
+				expect( wp( 'option', 'get', 'blogdescription' ) ).toBe( before );
+				expect( wp( 'post', 'term', 'list', String( id ), 'category', '--field=term_id' ).split( '\n' ) ).not.toContain( String( categoryId ) );
+
+				await page.getByRole( 'button', { name: "Put the agent's version back" } ).click();
+				await expect( page.locator( '.notice-success' ) ).toContainText( "Put back the agent's version of 2" );
+				expect( wp( 'option', 'get', 'blogdescription' ) ).toBe( 'Changed by the data bot' );
+			} finally {
+				wp( 'option', 'update', 'blogdescription', before );
+				succeeds( 'term', 'delete', 'category', String( categoryId ) );
+				await bot.context.dispose();
+			}
+		} );
+	} );
 } );
