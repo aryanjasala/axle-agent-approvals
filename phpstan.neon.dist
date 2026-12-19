@@ -12,3 +12,8 @@ parameters:
 	ignoreErrors:
 		# WordPress passes untyped arrays everywhere (hook arguments, options, REST data).
 		- identifier: missingType.iterableValue
+		# The WordPress stubs type a REST permission_callback as always callable, but plugins can register anything. The is_callable() guard fails closed.
+		-
+			identifier: booleanNot.alwaysFalse
+			path: src/Review.php
+			count: 1

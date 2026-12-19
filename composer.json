@@ -15,7 +15,7 @@
   "require-dev": {
     "automattic/vipwpcs": "^3.0",
     "brain/monkey": "^2.7",
-    "php-stubs/wp-cli-stubs": "^2.12",
+    "php-stubs/wp-cli-stubs": "^3.0",
     "phpcompatibility/phpcompatibility-wp": "^2.1",
     "phpstan/extension-installer": "^1.4",
     "phpstan/phpstan": "^2.1",
