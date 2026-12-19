@@ -136,21 +136,25 @@ final class DryRunTest extends AgentTestCase {
 					'field'  => 'Content',
 					'before' => 'Old body',
 					'after'  => 'New body',
+					'key'    => 'content',
 				),
 				array(
 					'field'  => 'Status',
 					'before' => 'Published',
 					'after'  => 'Draft',
+					'key'    => 'status',
 				),
 				array(
 					'field'  => 'Password',
 					'before' => '',
 					'after'  => Redactor::MASK,
+					'key'    => 'password',
 				),
 				array(
 					'field'  => 'Categories',
 					'before' => 'Uncategorized',
 					'after'  => 'Uncategorized, News',
+					'key'    => 'categories',
 				),
 			),
 			$preview['changes']
