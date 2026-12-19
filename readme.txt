@@ -182,6 +182,10 @@ Approvers who could open what the call touches, for example the post it would tr
 
 No. It decides each logged call again with the same function live calls use, under today's policies and under the draft, and shows the difference. It leaves out the pause and anything the `axle_agent_approvals_policy` filter decides in code.
 
+= What happens to an ability that does not say whether it reads or changes data? =
+
+It waits for approval. An ability that sets neither a read-only nor a destructive annotation is treated as unlabelled, and has its own row under "When no rule matches" on the Policies tab, and `--unknown` in WP-CLI. Abilities marked read-only run, and abilities marked as changing data but not destructive follow the write default.
+
 = Does it work on multisite? =
 
 Yes, per site. Each site has its own policies, queue and log.
