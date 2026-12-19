@@ -338,7 +338,6 @@ final class Command {
 		$report = ( new Rehearsal( $this->requests, $this->approvals ) )->run( (int) $args[0], get_current_user_id() );
 		if ( is_wp_error( $report ) ) {
 			\WP_CLI::error( $report->get_error_message() );
-			return;
 		}
 
 		if ( 'json' === ( $assoc_args['format'] ?? 'yaml' ) ) {
