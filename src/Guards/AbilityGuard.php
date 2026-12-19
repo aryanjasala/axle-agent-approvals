@@ -256,7 +256,7 @@ final class AbilityGuard implements Service {
 	}
 
 	/**
-	 * The kind of call (readonly, destructive or write), from the ability's annotations.
+	 * The kind of call (readonly, destructive, write or unknown), from the ability's annotations.
 	 *
 	 * @param array $meta Ability meta.
 	 * @return string
@@ -268,7 +268,16 @@ final class AbilityGuard implements Service {
 			return 'readonly';
 		}
 
-		return ! empty( $annotations['destructive'] ) ? 'destructive' : 'write';
+		if ( ! empty( $annotations['destructive'] ) ) {
+			return 'destructive';
+		}
+
+		// An ability that says nothing about itself is held to its own kind, not trusted as a plain write.
+		if ( isset( $annotations['readonly'] ) || isset( $annotations['destructive'] ) ) {
+			return 'write';
+		}
+
+		return 'unknown';
 	}
 
 	/**
