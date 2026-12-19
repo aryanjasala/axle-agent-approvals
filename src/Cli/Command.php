@@ -842,7 +842,6 @@ final class Command {
 		$saved = ( new Presets( $this->settings ) )->apply( (string) $args[0], (string) $args[1] );
 		if ( is_wp_error( $saved ) ) {
 			\WP_CLI::error( $saved->get_error_message() );
-			return;
 		}
 
 		\WP_CLI::success( sprintf( 'Saved %d rules for %s.', count( $saved ), (string) $args[0] ) );
