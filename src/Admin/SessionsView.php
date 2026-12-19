@@ -109,7 +109,8 @@ final class SessionsView {
 	 * @param string $session Session key.
 	 */
 	private function render_one( string $session ): void {
-		$rows = $this->log->session_rows( $session );
+		$rows      = $this->log->session_rows( $session );
+		$truncated = $this->log->was_truncated();
 
 		printf( '<p><a href="%1$s">%2$s %3$s</a></p>', esc_url( Page::url( 'sessions' ) ), esc_html( Display::back_arrow() ), esc_html__( 'All sessions', 'axle-agent-approvals' ) );
 		if ( ! $rows ) {
@@ -128,6 +129,16 @@ final class SessionsView {
 
 		echo '<div class="axle-agent-approvals-columns"><div class="axle-agent-approvals-main">';
 		echo '<div class="axle-card axle-card--danger axle-agent-approvals-card axle-agent-approvals-plan"><h3 class="axle-card__title">' . esc_html__( 'Roll back', 'axle-agent-approvals' ) . '</h3>';
+
+		if ( $truncated ) {
+			echo '<p class="notice notice-warning inline"><span>' . esc_html(
+				sprintf(
+					/* translators: %s: number of calls. */
+					__( 'This session has more calls than one rollback reads (%s). Rolling back only some of them would leave the rest as they are, so the button is off. Use WP-CLI with --since to roll back in parts, or raise the limit with the axle_agent_approvals_rollback_limit filter.', 'axle-agent-approvals' ),
+					number_format_i18n( count( $rows ) )
+				)
+			) . '</span></p>';
+		}
 
 		if ( ! $plan['posts'] && ! $plan['other'] ) {
 			echo '<p>' . esc_html__( 'Nothing to roll back: this session only read, or was rolled back already.', 'axle-agent-approvals' ) . '</p>';
@@ -167,7 +178,7 @@ final class SessionsView {
 				return $item['possible'];
 			}
 		);
-		if ( $possible ) {
+		if ( $possible && ! $truncated ) {
 			printf(
 				'<form method="post" action="%1$s"><input type="hidden" name="action" value="axle_agent_approvals_rollback"><input type="hidden" name="axle_agent_approvals_session" value="%2$s">',
 				esc_url( admin_url( 'admin-post.php' ) ),

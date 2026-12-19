@@ -165,7 +165,7 @@ While an agent call runs, every post it changes is recorded against the call:
 - posts it creates are recorded
 - posts it deletes permanently are recorded as not reversible
 
-**Roll back session** first shows the plan, then restores each edited post to the revision saved before the agent's first change in the session, with its old status, and moves posts the agent created to the trash. Anything else the session wrote is listed as "not reversible here", with a link to Activity Log with Undo when it is active. Rolled back calls are marked, so a second rollback does nothing.
+**Roll back session** first shows the plan, then restores each edited post to the revision saved before the agent's first change in the session, with its old status, and moves posts the agent created to the trash. Anything else the session wrote is listed as "not reversible here", with a link to Activity Log with Undo when it is active. A session is read in pages of 5000 calls, up to 50000. A longer one cannot be rolled back from the screen or WP-CLI, so nothing is restored in part and reported as done; narrow it with `--since` or raise the limit with `axle_agent_approvals_rollback_limit`. Rolled back calls are marked, so a second rollback does nothing.
 
 ## Agent changes in the editor
 
@@ -230,6 +230,7 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_approval_caps` | filter | `( array[]\|null $caps, array $request )`. The capabilities an approver needs to decide a call, each a capability and its arguments. Null applies the strictest rule |
 | `axle_agent_approvals_hold_self_changes` | filter | `( bool $hold, array $call )`. Whether an agent's REST call that would deactivate, delete or update this plugin waits for a person. Default true. Never applies to people in wp-admin |
 | `axle_agent_approvals_payload_limit` | filter | `( int $bytes, string $context )`. Most bytes stored per `input`, `result` (16384) or `dry_run` (65536). Bigger values become a marked preview |
+| `axle_agent_approvals_rollback_limit` | filter | `( int $rows )`. Most calls one rollback reads, in pages of 5000. A longer session is not rolled back in part. Default 50000, 100 to 500000 |
 | `axle_agent_approvals_retention_days` | filter | `( int $days )`. Days log entries and decided requests are kept. Default 30 |
 | `axle_agent_approvals_dry_run` | filter | `( array\|null $preview, array $call )`. Your own preview: `summary`, `changes` (`field`, `before`, `after`), optional `object` (`type`, `id`, `label`, `url`) |
 | `axle_agent_approvals_ability_preview` | filter | `( array $preview, string $name, mixed $input )`. The preview of an ability without its own: `supported` (false) and `summary` from the ability's label and description |
