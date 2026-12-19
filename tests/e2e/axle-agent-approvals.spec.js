@@ -1073,4 +1073,22 @@ test.describe( 'Axle Agent Approvals', () => {
 			await bot.context.dispose();
 		} );
 	} );
+
+	test.describe( 'held uploads', () => {
+		test( 'a held call with a file upload is refused with a clear message', async () => {
+			wp( 'axle-agent-approvals', 'add-rule', 'POST /wp/v2/media', 'require_approval' );
+			const bot = await agent( 'upload-bot' );
+			try {
+				const response = await bot.context.post( '/wp-json/wp/v2/media', {
+					headers: { 'Content-Disposition': 'attachment; filename="a.txt"', 'Content-Type': 'text/plain' },
+					data: 'hello',
+				} );
+				expect( response.status() ).toBe( 422 );
+				expect( ( await response.json() ).code ).toBe( 'axle_agent_approvals_upload_not_held' );
+				expect( Number( one( `SELECT COUNT(*) FROM wp_axle_agent_approvals_requests WHERE identity = '${ bot.identity }'` ) ) ).toBe( 0 );
+			} finally {
+				await bot.context.dispose();
+			}
+		} );
+	} );
 } );
