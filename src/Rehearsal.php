@@ -22,6 +22,7 @@ defined( 'ABSPATH' ) || exit;
  * - Statements that would end the transaction (COMMIT, DDL such as CREATE TABLE)
  *   are replaced with a harmless one and counted, so they cannot make the
  *   rehearsal permanent.
+ * - Calls that change plugin, theme or media files are not rehearsed at all.
  * - Web requests made with the WordPress HTTP API and emails sent with wp_mail()
  *   are blocked. Files written, other databases, and code that talks to the
  *   network on its own are not seen and not stopped. The report says so.
@@ -121,6 +122,35 @@ final class Rehearsal {
 	}
 
 	/**
+	 * Why a request must not be rehearsed, or an empty string when it may.
+	 *
+	 * A rollback cannot bring back files, so a call that installs, changes or deletes
+	 * plugin, theme or media files is never run, even in rehearsal.
+	 *
+	 * @param array $request The request row.
+	 * @return string
+	 */
+	public static function unsafe_reason( array $request ): string {
+		$unsafe = false;
+		if ( 'rest' === ( $request['source'] ?? '' ) ) {
+			$route  = (string) ( $request['target'] ?? '' );
+			$method = strtoupper( (string) ( $request['method'] ?? '' ) );
+			$unsafe = (bool) preg_match( '#^/wp/v2/(plugins|themes)(/|$)#', $route ) || ( 'GET' !== $method && (bool) preg_match( '#^/wp/v2/media(/|$)#', $route ) );
+		}
+
+		/**
+		 * Filters whether a held request is kept out of rehearsal because it changes
+		 * files, which a database rollback cannot bring back.
+		 *
+		 * @param bool  $unsafe  Default true for REST calls to plugins, themes and media.
+		 * @param array $request The request row.
+		 */
+		$unsafe = (bool) apply_filters( 'axle_agent_approvals_rehearsal_unsafe', $unsafe, $request );
+
+		return $unsafe ? __( 'This call changes files, such as a plugin, a theme or a media file, which a rehearsal cannot put back, so it cannot be rehearsed. Read the preview, then approve or reject it.', 'axle-agent-approvals' ) : '';
+	}
+
+	/**
 	 * The report of the last rehearsal of a request, kept for ten minutes.
 	 *
 	 * @param int $id Request ID.
@@ -154,6 +184,11 @@ final class Rehearsal {
 		}
 		if ( ! empty( $request['input_unreadable'] ) ) {
 			return new \WP_Error( 'axle_agent_approvals_input_unreadable', __( 'What the agent sent can no longer be read, so it cannot be rehearsed.', 'axle-agent-approvals' ), array( 'status' => 409 ) );
+		}
+
+		$unsafe = self::unsafe_reason( $request );
+		if ( '' !== $unsafe ) {
+			return new \WP_Error( 'axle_agent_approvals_rehearsal_unsafe', $unsafe, array( 'status' => 409 ) );
 		}
 
 		$available = self::available();
@@ -238,6 +273,8 @@ final class Rehearsal {
 		$toggle( 'query', array( $this, 'watch_query' ), 1 );
 		$toggle( 'pre_http_request', array( $this, 'block_http' ), 1, 3 );
 		$toggle( 'pre_wp_mail', array( $this, 'block_mail' ), 1 );
+		// Deleting a post's files cannot be rolled back: leave them on disk.
+		$toggle( 'wp_delete_file', '__return_empty_string', 1 );
 		$action( 'added_option', array( $this, 'saw_option' ) );
 		$action( 'updated_option', array( $this, 'saw_option' ) );
 		$action( 'deleted_option', array( $this, 'saw_option' ) );

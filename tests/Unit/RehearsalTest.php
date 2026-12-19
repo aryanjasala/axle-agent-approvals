@@ -212,4 +212,23 @@ final class RehearsalTest extends AgentTestCase {
 
 		return $method->invoke( $rehearsal, $this->request_row(), array( 'ok' => true ), 5 );
 	}
+
+	public function test_a_call_that_changes_plugin_theme_or_media_files_is_never_run(): void {
+		Functions\when( 'get_post_types' )->justReturn( array() );
+		Functions\when( 'get_taxonomies' )->justReturn( array() );
+		$this->innodb();
+		foreach ( array( array( '/wp/v2/plugins/akismet/akismet', 'DELETE' ), array( '/wp/v2/themes/twentytwentyfive', 'DELETE' ), array( '/wp/v2/media/5', 'DELETE' ) ) as $call ) {
+			$this->wpdb->returns['get_row'][] = $this->request_row(
+				array(
+					'source' => 'rest',
+					'target' => $call[0],
+					'method' => $call[1],
+				)
+			);
+			$result = $this->rehearsal->run( 7, 1 );
+
+			$this->assertSame( 'axle_agent_approvals_rehearsal_unsafe', $result->get_error_code(), $call[0] );
+		}
+		$this->assertNotContains( 'START TRANSACTION', $this->wpdb->queries );
+	}
 }

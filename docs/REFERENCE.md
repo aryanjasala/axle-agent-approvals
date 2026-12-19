@@ -127,7 +127,7 @@ A preview says what a call claims to do. **Run in rehearsal** (or `wp axle-agent
 - It only runs when every table of the site is InnoDB. Otherwise the button says why it is not offered, and the request can only be approved or rejected.
 - Web requests made with the WordPress HTTP API are blocked and listed by method and host, and `wp_mail()` is blocked and counted.
 - The object cache is flushed afterwards, so it holds nothing from the rehearsal. The AUTO_INCREMENT counters of the tables move on, and the log row of the rehearsed call is rolled back with the rest.
-- Files a call writes, other databases and network calls that do not use WordPress are not seen and not stopped. The report says so every time.
+- A REST call that installs, changes or deletes plugins, themes or media files is never rehearsed, because a rollback cannot bring files back. Files a call writes, other databases and network calls that do not use WordPress are not seen and not stopped. The report says so every time.
 - One rehearsal runs at a time. The report is kept for ten minutes and is not stored in the database.
 
 ## Telling approvers
@@ -269,6 +269,7 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_dispatch_abilities` | filter | `( string[] $abilities )`. Abilities that only run other abilities. Default `mcp-adapter/execute-ability` |
 | `axle_agent_approvals_passthrough_routes` | filter | `( string[] $routes )`. REST routes the REST check leaves to what runs inside them. Default the agent routes, `/wp-abilities/v1/` and `/batch/v1` |
 | `axle_agent_approvals_rehearsal_enabled` | filter | `( bool $enabled )`. Return false to turn rehearsing off. Default true |
+| `axle_agent_approvals_rehearsal_unsafe` | filter | `( bool $unsafe, array $request )`. Whether a held request is kept out of rehearsal because it changes files. Default true for REST calls to plugins, themes and media |
 | `axle_agent_approvals_rehearsal_report` | filter | `( array $report, array $request )`. The report before it is shown |
 | `axle_agent_approvals_untracked_post_types` | filter | `( string[] $types )`. Post types sessions do not record. Default `revision`, `customize_changeset`, `oembed_cache`, `user_request` |
 | `axle_agent_approvals_client_ip` | filter | `( string $ip )`. The IP address stored with each call. Return an empty string to store none |
