@@ -82,6 +82,7 @@ Approvers (the `axle_agent_approvals_approve` capability, given to administrator
 A site is never left without an approver. If something takes `axle_agent_approvals_approve` off every role, such as a role clean-up tool, anyone with `manage_options` approves until a role has it again (`axle_agent_approvals_fallback_capability`). People who manage options see a notice on **Tools > AI Agents** with a **Give it back to Administrator** button, Site Health reports it as critical, and `wp axle-agent-approvals restore-capability` does the same from the command line.
 
 - **Approve and run** runs the call right away as the user the agent signed in as: the current user is switched for the call and back after. Abilities run through the Abilities API again, so their checks still apply. REST calls are sent again with `rest_do_request()`. The request becomes `executed`, or `failed` with the error, and stores the result.
+- **Run in rehearsal** runs the call for real as the agent's user, with its database writes inside a transaction that is always rolled back, and shows what it did: the tables and how many rows it inserted, updated and deleted, the settings and posts it wrote, and the web requests and emails it tried to send. The request stays waiting. See [Rehearsal](#rehearsal).
 - **Reject** stores your reason, which the agent sees.
 - A request nobody decides **expires** after a day.
 
@@ -117,6 +118,17 @@ add_filter( 'axle_agent_approvals_dry_run', function ( $preview, array $call ) {
 	);
 }, 10, 2 );
 ```
+
+## Rehearsal
+
+A preview says what a call claims to do. **Run in rehearsal** (or `wp axle-agent-approvals rehearse <id>`) runs it. The approver needs the same rights as for approving, the request has to be waiting, and a confirm step says what a rehearsal cannot stop.
+
+- The database writes run inside a transaction that is rolled back whatever the call does, also when it fails or ends the request. Statements that would end it (`COMMIT`, `SET autocommit`, `START TRANSACTION`) or change the schema (`CREATE`, `ALTER`, `DROP`, `TRUNCATE`) are swapped for a harmless one and counted in the report.
+- It only runs when every table of the site is InnoDB. Otherwise the button says why it is not offered, and the request can only be approved or rejected.
+- Web requests made with the WordPress HTTP API are blocked and listed by method and host, and `wp_mail()` is blocked and counted.
+- The object cache is flushed afterwards, so it holds nothing from the rehearsal. The AUTO_INCREMENT counters of the tables move on, and the log row of the rehearsed call is rolled back with the rest.
+- Files a call writes, other databases and network calls that do not use WordPress are not seen and not stopped. The report says so every time.
+- One rehearsal runs at a time. The report is kept for ten minutes and is not stored in the database.
 
 ## Telling approvers
 
@@ -256,6 +268,8 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_refusal_codes` | filter | `( string[] $codes )`. Error codes that mean another plugin refused an allowed call from inside it, so it is logged as refused. Default `site_read_only_mode` |
 | `axle_agent_approvals_dispatch_abilities` | filter | `( string[] $abilities )`. Abilities that only run other abilities. Default `mcp-adapter/execute-ability` |
 | `axle_agent_approvals_passthrough_routes` | filter | `( string[] $routes )`. REST routes the REST check leaves to what runs inside them. Default the agent routes, `/wp-abilities/v1/` and `/batch/v1` |
+| `axle_agent_approvals_rehearsal_enabled` | filter | `( bool $enabled )`. Return false to turn rehearsing off. Default true |
+| `axle_agent_approvals_rehearsal_report` | filter | `( array $report, array $request )`. The report before it is shown |
 | `axle_agent_approvals_untracked_post_types` | filter | `( string[] $types )`. Post types sessions do not record. Default `revision`, `customize_changeset`, `oembed_cache`, `user_request` |
 | `axle_agent_approvals_client_ip` | filter | `( string $ip )`. The IP address stored with each call. Return an empty string to store none |
 | `axle_agent_approvals_undo_url` | filter | `( string $url )`. Where to undo changes a rollback cannot. Default Activity Log with Undo's screen when it is active |
@@ -263,6 +277,7 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_call_denied` | action | `( array $call, array $identity, array $decision )`. A call was refused by a rule, the pause or the rate limit |
 | `axle_agent_approvals_call_refused` | action | `( array $call, array $identity, WP_Error $error )`. Another plugin refused an agent call before it ran, such as Axle Read-Only Mode during a freeze |
 | `axle_agent_approvals_request_held` | action | `( array $request, array $call, array $decision )`. A call was held for approval |
+| `axle_agent_approvals_request_rehearsed` | action | `( array $request, array $report )`. A held request was rehearsed and rolled back. `$report`: `status`, `code`, `result`, `tables`, `options`, `posts`, `http`, `mail`, `neutralised`, `duration_ms`, `notes` |
 | `axle_agent_approvals_request_approved` | action | `( array $request, int $approver_id )`. Before an approved call runs |
 | `axle_agent_approvals_request_rejected` | action | `( array $request, int $approver_id, string $reason )`. A held call was rejected |
 | `axle_agent_approvals_request_executed` | action | `( array $request, mixed $result )`. An approved call ran. `status` is `executed` or `failed` |
@@ -333,6 +348,7 @@ add_filter( 'axle_agent_approvals_default_rules', function ( $defaults ) {
 wp axle-agent-approvals pending [--format=<format>]
 wp axle-agent-approvals show <id> [--format=json|yaml]
 wp axle-agent-approvals approve <id>                      # runs it as the agent's user
+wp axle-agent-approvals rehearse <id> [--format=yaml|json]   # run it in a rolled-back transaction and print what it did
 wp axle-agent-approvals reject <id> [--reason=<reason>]
 wp axle-agent-approvals log [--identity=<agent>] [--status=allowed|denied|held|executed|failed|refused] [--session=<session>] [--limit=<n>] [--format=<format>]
 wp axle-agent-approvals sessions [--identity=<agent>] [--format=<format>]
