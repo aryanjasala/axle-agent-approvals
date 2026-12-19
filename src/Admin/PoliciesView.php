@@ -351,7 +351,7 @@ final class PoliciesView {
 	}
 
 	/**
-	 * Labels of the actions.
+	 * What each rule action is called on screen, keyed by the stored action.
 	 *
 	 * @return array<string, string>
 	 */

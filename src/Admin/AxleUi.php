@@ -16,7 +16,8 @@ use const AryanX\Axle\AgentApprovals\VERSION;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Loads axle-ui.css and prints the family footer.
+ * Shared assets, admin-bar items, guest pages, walls and screen parts for
+ * every Axle plugin.
  */
 final class AxleUi {
 

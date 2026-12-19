@@ -125,7 +125,7 @@ final class Policy {
 
 	/**
 	 * The pure decision: the same code answers a live call and a replay of a
-	 * logged one, so a simulation cannot drift from what really happens.
+	 * logged one.
 	 *
 	 * @param array $call     The call: source, target, method, kind, input.
 	 * @param array $identity The agent: key, user_id.
