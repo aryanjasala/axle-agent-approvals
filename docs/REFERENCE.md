@@ -165,7 +165,7 @@ While an agent call runs, every post it changes is recorded against the call:
 - posts it creates are recorded
 - posts it deletes permanently are recorded as not reversible
 
-**Roll back session** first shows the plan, then restores each edited post to the revision saved before the agent's first change in the session, with its old status, and moves posts the agent created to the trash. Anything else the session wrote is listed as "not reversible here", with a link to Activity Log with Undo when it is active. Rolled back calls are marked, so a second rollback does nothing.
+**Roll back session** first shows the plan, then restores each edited post to the revision saved before the agent's first change in the session, with its old status, and moves posts the agent created to the trash. Anything else the session wrote is listed as "not reversible here", with a link to Activity Log with Undo when it is active. A post a person saved after the agent did is flagged in the plan and left alone unless ticked ("Roll back anyway", or `--include-edited` in WP-CLI); ticking it keeps their version as a revision, and a session with such a post left over stays open. Rolled back calls are marked, so a second rollback does nothing.
 
 ## Agent changes in the editor
 
@@ -277,7 +277,7 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_change_undone` | action | `( int $post_id, int $log_id, int $user_id, string $action )`. One change was undone from the editor, WP-CLI or the ability. `$action` is `restored` or `trashed`; `$user_id` is 0 for WP-CLI |
 | `axle_agent_approvals_paused` | action | `( int $user_id )`. Agent writes were paused |
 | `axle_agent_approvals_resumed` | action | `( int $user_id )`. Agent writes were allowed again |
-| `axle_agent_approvals_session_rolled_back` | action | `( string $scope, array $result, array $plan )`. A session (or an agent's calls since a time) was rolled back. `$result`: `restored`, `trashed`, `failed`, `skipped` |
+| `axle_agent_approvals_session_rolled_back` | action | `( string $scope, array $result, array $plan )`. A session (or an agent's calls since a time) was rolled back. `$result`: `restored`, `trashed`, `failed`, `skipped`, `denied`, `edited` (left alone because a person saved the post since) |
 | `axle_agent_approvals_settings_saved` | action | `( array $settings, array $old )`. The settings changed |
 | `axle_agent_approvals_rules_saved` | action | `( array[] $rules, array[] $old )`. The saved rules changed |
 | `axle_agent_approvals_cleaned_up` | action | `( array $result )`. After the hourly clean-up: `expired`, `log`, `requests` |
@@ -336,7 +336,7 @@ wp axle-agent-approvals approve <id>                      # runs it as the agent
 wp axle-agent-approvals reject <id> [--reason=<reason>]
 wp axle-agent-approvals log [--identity=<agent>] [--status=allowed|denied|held|executed|failed|refused] [--session=<session>] [--limit=<n>] [--format=<format>]
 wp axle-agent-approvals sessions [--identity=<agent>] [--format=<format>]
-wp axle-agent-approvals rollback <agent> [--since=<when>] [--session=<session>] [--dry-run] [--yes]
+wp axle-agent-approvals rollback <agent> [--since=<when>] [--session=<session>] [--include-edited] [--dry-run] [--yes]
 wp axle-agent-approvals post-changes <post_id> [--format=json|yaml]   # the latest agent change to one post
 wp axle-agent-approvals undo-change <post_id> [--force] [--yes]       # undo it for this post only
 wp axle-agent-approvals pause
