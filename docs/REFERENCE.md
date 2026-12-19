@@ -348,7 +348,7 @@ wp axle-agent-approvals delete-rule <id>
 wp axle-agent-approvals simulate [--policy=<file>] [--without-rule=<id>] [--days=<n>] [--format=<format>]   # try a draft on past calls, saves nothing
 wp axle-agent-approvals evidence <session> > evidence.json   # signed JSON evidence for a session, on standard output
 wp axle-agent-approvals verify-evidence <file>               # check the signature
-wp axle-agent-approvals settings [--rate-limit=<n>] [--retention-days=<n>] [--email=on|off] [--notice=on|off] [--webhook-url=<url>] [--webhook-format=json|slack] [--batch-minutes=<n>] [--reminder-hours=<n>] [--readonly=<action>] [--write=<action>] [--destructive=<action>]
+wp axle-agent-approvals settings [--rate-limit=<n>] [--retention-days=<n>] [--email=on|off] [--notice=on|off] [--webhook-url=<url>] [--webhook-format=json|slack] [--batch-minutes=<n>] [--reminder-hours=<n>] [--readonly=<action>] [--write=<action>] [--destructive=<action>] [--unknown=<action>]
 wp axle-agent-approvals notify-test                       # send a test message to the webhook
 wp axle-agent-approvals notify-user <user> [--email=on|off] [--reminder=on|off] [--notice=on|off] [--format=<format>]
 wp axle-agent-approvals remind                            # remind about requests close to expiring now
