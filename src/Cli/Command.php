@@ -502,14 +502,12 @@ final class Command {
 		$count = Rollback::redo_count( $scope );
 		if ( ! $count ) {
 			\WP_CLI::error( 'There is nothing to put back for this session.' );
-			return;
 		}
 
 		\WP_CLI::confirm( sprintf( 'Put back the agent\'s version of %d settings, custom fields and term lists?', $count ), $assoc_args );
 		$result = $this->rollback->redo( $scope );
 		if ( is_wp_error( $result ) ) {
 			\WP_CLI::error( $result->get_error_message() );
-			return;
 		}
 
 		\WP_CLI::success( sprintf( 'Put back %d, failed %d, left alone %d.', $result['restored'], $result['failed'], $result['denied'] ) );
