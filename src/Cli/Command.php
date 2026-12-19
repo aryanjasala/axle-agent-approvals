@@ -428,7 +428,6 @@ final class Command {
 
 		if ( $this->log->was_truncated() ) {
 			\WP_CLI::error( sprintf( 'This reads more than %d calls, so only part of it would be rolled back. Narrow it with --since, or raise the axle_agent_approvals_rollback_limit filter.', Log::rollback_limit() ) );
-			return;
 		}
 
 		$plan  = $this->rollback->plan( $rows );
