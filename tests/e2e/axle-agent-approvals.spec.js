@@ -1073,4 +1073,23 @@ test.describe( 'Axle Agent Approvals', () => {
 			await bot.context.dispose();
 		} );
 	} );
+
+	test.describe( 'rollback and later edits', () => {
+		test( 'a post a person saved after the agent is left out of a rollback unless ticked', async ( { page } ) => {
+			const bot = await agent( 'edited-bot' );
+			const id = newPost( 'Before the agent', [ '--post_content=Original body' ] );
+			expect( ( await bot.call( 'POST', `/wp/v2/posts/${ id }`, { title: 'Agent title' } ) ).status ).toBe( 200 );
+			wpEval( `sleep( 7 ); wp_update_post( array( "ID" => ${ id }, "post_content" => "A person wrote this" ) );` );
+
+			await page.goto( `${ SCREEN }&tab=sessions` );
+			await page.locator( 'tr', { hasText: 'edited-bot (admin)' } ).getByRole( 'link', { name: 'Review' } ).click();
+			await expect( page.locator( '.axle-agent-approvals-plan' ) ).toContainText( 'Somebody saved this post after the agent did' );
+			await page.getByRole( 'button', { name: 'Roll back session' } ).click();
+			await page.locator( '.axle-confirm' ).getByRole( 'button', { name: 'Roll back session' } ).click();
+			await expect( page.locator( '.notice-success' ) ).toContainText( 'left alone because a person saved it after the agent did' );
+			expect( post( id, 'post_title' ) ).toBe( 'Agent title' );
+			expect( post( id, 'post_content' ) ).toBe( 'A person wrote this' );
+			await bot.context.dispose();
+		} );
+	} );
 } );
