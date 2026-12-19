@@ -29,7 +29,8 @@ test.describe( 'Axle Agent Approvals: starter rules', () => {
 		succeeds( 'option', 'delete', 'axle_agent_approvals_starter_rules' );
 		wpEval( '\\AryanX\\Axle\\AgentApprovals\\Schema::seed_starter_rules();' );
 		await page.goto( '/wp-admin/tools.php?page=axle-agent-approvals&tab=policies' );
-		await expect( page.locator( '.axle-agent-approvals-rules' ) ).toContainText( '/wp/v2/plugins*' );
+		// A rule's pattern is the value of a text field, not text on the page.
+		await expect( page.locator( '.axle-agent-approvals-rules input[name$="[pattern]"][value="POST|PUT|PATCH|DELETE /wp/v2/plugins*"]' ) ).toHaveCount( 1 );
 		expect( one( "SELECT COUNT(*) FROM wp_options WHERE option_name = 'axle_agent_approvals_starter_rules'" ) ).toBe( '1' );
 	} );
 } );
