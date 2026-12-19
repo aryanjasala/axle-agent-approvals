@@ -1091,7 +1091,8 @@ test.describe( 'Axle Agent Approvals', () => {
 
 			// The password cannot write, and the rule is on the Policies tab.
 			await page.goto( `${ SCREEN }&tab=policies` );
-			await expect( page.locator( 'body' ) ).toContainText( uuid );
+			// The subject is the value of a text field, not text on the page.
+			await expect( page.locator( `.axle-agent-approvals-rules input.axle-agent-approvals-subject[value="${ uuid }"]` ).first() ).toBeVisible();
 
 			page.on( 'dialog', ( dialog ) => dialog.accept() );
 			await page.goto( '/wp-admin/profile.php' );
