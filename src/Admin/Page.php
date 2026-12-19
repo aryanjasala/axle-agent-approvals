@@ -508,8 +508,14 @@ final class Page implements Service {
 			$this->back( self::request_url( $id ), 'error' );
 		}
 
+		// Fields left ticked when approving in part. Nothing ticked is an error, not an approval of everything.
+		$only = null;
+		if ( 'approve' === $decision && ! empty( $_POST['axle_agent_approvals_partial'] ) ) {
+			$only = isset( $_POST['axle_agent_approvals_allow'] ) ? array_map( 'sanitize_text_field', (array) wp_unslash( $_POST['axle_agent_approvals_allow'] ) ) : array();
+		}
+
 		$result = 'approve' === $decision
-			? $this->approvals->approve( $id, get_current_user_id() )
+			? $this->approvals->approve( $id, get_current_user_id(), $only )
 			: $this->approvals->reject( $id, get_current_user_id(), $reason );
 
 		if ( is_wp_error( $result ) ) {

@@ -61,7 +61,9 @@ final class DryRun {
 		 * Filters the dry-run preview of a held call.
 		 *
 		 * Return an array to show your own preview, for example for your ability:
-		 * summary (one sentence), changes (a list of field, before and after) and
+		 * summary (one sentence), changes (a list of field, before and after, and
+		 * optionally key: the top-level input key the field comes from, which lets
+		 * an approver allow some fields and leave out the rest) and
 		 * optionally object (type, id, label, url). Return null to use the built-in
 		 * one, which covers REST writes to posts, terms, users, settings and plugins.
 		 * Compute it without saving anything.
@@ -296,7 +298,7 @@ final class DryRun {
 				$after  = self::status_label( $after );
 			}
 			if ( null === $post || $before !== $after ) {
-				$changes[] = self::change( ucfirst( str_replace( '_', ' ', $field ) ), $before, $after );
+				$changes[] = self::change( ucfirst( str_replace( '_', ' ', $field ) ), $before, $after, $field );
 			}
 		}
 
@@ -304,7 +306,7 @@ final class DryRun {
 			$before = $post ? (int) get_post_thumbnail_id( $post ) : 0;
 			$after  = (int) $params['featured_media'];
 			if ( null === $post || $before !== $after ) {
-				$changes[] = self::change( __( 'Featured image', 'axle-agent-approvals' ), $before ? (string) $before : '', $after ? (string) $after : '' );
+				$changes[] = self::change( __( 'Featured image', 'axle-agent-approvals' ), $before ? (string) $before : '', $after ? (string) $after : '', 'featured_media' );
 			}
 		}
 
@@ -323,7 +325,7 @@ final class DryRun {
 				sort( $before );
 			}
 			if ( null === $post || $before !== $after ) {
-				$changes[] = self::change( (string) $taxonomy->labels->name, self::term_names( $before ), self::term_names( $after ) );
+				$changes[] = self::change( (string) $taxonomy->labels->name, self::term_names( $before ), self::term_names( $after ), $base );
 			}
 		}
 
@@ -380,7 +382,7 @@ final class DryRun {
 			$before = $term ? (string) $term->$field : '';
 			$after  = (string) self::raw( $params[ $field ] );
 			if ( ! $term || $before !== $after ) {
-				$changes[] = self::change( ucfirst( $field ), $before, $after );
+				$changes[] = self::change( ucfirst( $field ), $before, $after, $field );
 			}
 		}
 
@@ -441,20 +443,20 @@ final class DryRun {
 				continue;
 			}
 			if ( 'password' === $field ) {
-				$changes[] = self::change( __( 'Password', 'axle-agent-approvals' ), Redactor::MASK, __( '[new password]', 'axle-agent-approvals' ) );
+				$changes[] = self::change( __( 'Password', 'axle-agent-approvals' ), Redactor::MASK, __( '[new password]', 'axle-agent-approvals' ), 'password' );
 				continue;
 			}
 			$before = (string) $user->$property;
 			$after  = (string) self::raw( $params[ $field ] );
 			if ( $before !== $after ) {
-				$changes[] = self::change( ucfirst( str_replace( '_', ' ', $field ) ), $before, $after );
+				$changes[] = self::change( ucfirst( str_replace( '_', ' ', $field ) ), $before, $after, $field );
 			}
 		}
 		if ( array_key_exists( 'roles', $params ) ) {
 			$before = array_map( 'strval', (array) $user->roles );
 			$after  = array_map( 'strval', (array) $params['roles'] );
 			if ( $before !== $after ) {
-				$changes[] = self::change( __( 'Roles', 'axle-agent-approvals' ), self::role_names( $before ), self::role_names( $after ) );
+				$changes[] = self::change( __( 'Roles', 'axle-agent-approvals' ), self::role_names( $before ), self::role_names( $after ), 'roles' );
 			}
 		}
 
@@ -495,7 +497,7 @@ final class DryRun {
 
 			// A secret setting is not even read: the preview only says it is set.
 			if ( Redactor::matches( (string) $option, $keys ) || Redactor::matches( $name, $keys ) || self::sensitive_schema( $args ) ) {
-				$changes[] = self::change( $name, Redactor::MASK, '' === $after ? '' : Redactor::MASK );
+				$changes[] = self::change( $name, Redactor::MASK, '' === $after ? '' : Redactor::MASK, $name );
 				continue;
 			}
 
@@ -505,9 +507,9 @@ final class DryRun {
 			}
 
 			if ( self::safe_setting( (string) $option, $args ) ) {
-				$changes[] = self::change( $name, $before, $after );
+				$changes[] = self::change( $name, $before, $after, $name );
 			} else {
-				$changes[] = self::change( $name, self::hidden( $before ), self::hidden( $after ) );
+				$changes[] = self::change( $name, self::hidden( $before ), self::hidden( $after ), $name );
 			}
 		}
 
@@ -607,7 +609,7 @@ final class DryRun {
 			$before = $active ? 'active' : 'inactive';
 			$after  = (string) $params['status'];
 			if ( $before !== $after ) {
-				$changes[] = self::change( __( 'Status', 'axle-agent-approvals' ), $labels[ $before ], $labels[ $after ] ?? $after );
+				$changes[] = self::change( __( 'Status', 'axle-agent-approvals' ), $labels[ $before ], $labels[ $after ] ?? $after, 'status' );
 			}
 		}
 
@@ -629,7 +631,7 @@ final class DryRun {
 		$changes = array();
 		foreach ( isset( $preview['changes'] ) && is_array( $preview['changes'] ) ? $preview['changes'] : array() as $change ) {
 			if ( is_array( $change ) && isset( $change['field'] ) ) {
-				$changes[] = self::change( (string) $change['field'], self::scalar( $change['before'] ?? '' ), self::scalar( $change['after'] ?? '' ) );
+				$changes[] = self::change( (string) $change['field'], self::scalar( $change['before'] ?? '' ), self::scalar( $change['after'] ?? '' ), isset( $change['key'] ) ? (string) $change['key'] : '' );
 			}
 		}
 
@@ -654,14 +656,20 @@ final class DryRun {
 	 * @param string $field  Field.
 	 * @param string $before Before.
 	 * @param string $after  After.
-	 * @return array{field: string, before: string, after: string}
+	 * @param string $key    The input parameter it comes from, which lets an approver allow this field alone. Empty when it has none.
+	 * @return array{field: string, before: string, after: string, key?: string}
 	 */
-	private static function change( string $field, string $before, string $after ): array {
-		return array(
+	private static function change( string $field, string $before, string $after, string $key = '' ): array {
+		$change = array(
 			'field'  => $field,
 			'before' => $before,
 			'after'  => $after,
 		);
+		if ( '' !== $key ) {
+			$change['key'] = substr( $key, 0, 80 );
+		}
+
+		return $change;
 	}
 
 	/**
