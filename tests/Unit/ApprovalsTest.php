@@ -224,6 +224,20 @@ final class ApprovalsTest extends AgentTestCase {
 		$this->assertCount( 1, $this->wpdb->updated, 'Never marked approved.' );
 	}
 
+	public function test_a_request_whose_sealed_input_cannot_be_opened_is_not_run_and_stays_open(): void {
+		Functions\when( 'wp_salt' )->justReturn( 'before' );
+		$sealed = \AryanX\Axle\AgentApprovals\Vault::seal( '{"body":{"a":1}}' );
+		Functions\when( 'wp_salt' )->justReturn( 'after' );
+		$this->rows( $this->request_row( array( 'input' => $sealed ) ) );
+		Actions\expectDone( 'axle_agent_approvals_request_approved' )->never();
+
+		$result = $this->approvals->approve( 7, 1 );
+
+		$this->assertSame( 'axle_agent_approvals_input_unreadable', $result->get_error_code() );
+		$this->assertSame( 409, $result->get_error_data()['status'] );
+		$this->assertSame( array(), $this->wpdb->updated, 'Still pending, so a person can reject it.' );
+	}
+
 	public function test_a_password_that_belongs_to_another_user_does_not_count(): void {
 		\WP_Application_Passwords::$items = array(
 			1 => array( 'aaaa-1111' => array( 'uuid' => 'aaaa-1111', 'name' => 'Not theirs' ) ), // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
