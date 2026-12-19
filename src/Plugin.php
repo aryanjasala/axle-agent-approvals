@@ -242,6 +242,7 @@ final class Plugin {
 			new RestGuard( $this->gate ),
 			$this->notifier,
 			new Preferences(),
+			new Presets( $this->settings ),
 			new Cleanup( $this->settings, $this->log, $this->requests, $this->approvals ),
 			new Privacy( $this->settings, $this->log, $this->requests ),
 			new Page( $this->settings, $this->log, $this->requests, $this->approvals, $this->rollback, $this->suggestions, $this->simulator, $this->evidence ),

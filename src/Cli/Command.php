@@ -15,6 +15,7 @@ use AryanX\Axle\AgentApprovals\Evidence;
 use AryanX\Axle\AgentApprovals\Log;
 use AryanX\Axle\AgentApprovals\Notifier;
 use AryanX\Axle\AgentApprovals\Preferences;
+use AryanX\Axle\AgentApprovals\Presets;
 use AryanX\Axle\AgentApprovals\Requests;
 use AryanX\Axle\AgentApprovals\Rollback;
 use AryanX\Axle\AgentApprovals\Schema;
@@ -794,6 +795,64 @@ final class Command {
 	 */
 	public function rules( $args, $assoc_args ): void {
 		self::format( $assoc_args, $this->settings->all_rules(), array( 'id', 'scope', 'subject', 'pattern', 'action' ) );
+	}
+
+	/**
+	 * Lists the presets that scope an application password to a purpose.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--format=<format>]
+	 * : Output format.
+	 * ---
+	 * default: table
+	 * options:
+	 *   - table
+	 *   - csv
+	 *   - json
+	 *   - yaml
+	 *   - count
+	 * ---
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Options.
+	 */
+	public function presets( $args, $assoc_args ): void {
+		$rows = array();
+		foreach ( Presets::all() as $key => $preset ) {
+			$rows[] = array(
+				'preset' => $key,
+				'label'  => $preset['label'],
+				'rules'  => count( $preset['rules'] ),
+			);
+		}
+
+		self::format( $assoc_args, $rows, array( 'preset', 'label', 'rules' ) );
+	}
+
+	/**
+	 * Saves a preset's rules for an application password.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <uuid>
+	 * : The application password UUID, from the profile screen or `wp user application-password list`.
+	 *
+	 * <preset>
+	 * : A preset key, from `wp axle-agent-approvals presets`.
+	 *
+	 * @subcommand apply-preset
+	 *
+	 * @param array $args Positional arguments.
+	 */
+	public function apply_preset( $args ): void {
+		$saved = ( new Presets( $this->settings ) )->apply( (string) $args[0], (string) $args[1] );
+		if ( is_wp_error( $saved ) ) {
+			\WP_CLI::error( $saved->get_error_message() );
+			return;
+		}
+
+		\WP_CLI::success( sprintf( 'Saved %d rules for %s.', count( $saved ), (string) $args[0] ) );
 	}
 
 	/**
