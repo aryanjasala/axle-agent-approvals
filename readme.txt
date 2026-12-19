@@ -112,6 +112,7 @@ The log and the queue hold user IDs, IP addresses and what agents sent. Inputs a
 
 = WP-CLI =
 
+* `wp axle-agent-approvals rehearse <id>` runs a held request in a transaction that is rolled back and prints what it did.
 * `wp axle-agent-approvals pending`, `show <id>`, `approve <id>` and `reject <id> --reason=<reason>` work the approval queue.
 * `wp axle-agent-approvals log [--identity=<agent>] [--status=<status>]` lists agent calls.
 * `wp axle-agent-approvals pause` and `resume` stop and restart agent writes.
@@ -129,6 +130,10 @@ Every default, limit, list and message has a filter, and every decision fires an
 = What does the agent see when its call is held? =
 
 An error with the code `axle_agent_approvals_pending`, HTTP status 202, the request ID and a message that a person will review it and that it should not send the call again. Over MCP, where only the message gets through, the message has the request ID in it. If a person approves it, the call runs then.
+
+= What does Run in rehearsal do? =
+
+It runs the held call for real, as the user the agent signed in as, with its database changes inside a transaction that is always rolled back. You see which tables, settings and posts it wrote, and which web requests and emails it tried to send. Those requests and emails are blocked. Files a call writes and network calls that do not use WordPress are not seen and not stopped, and the report says so. It needs every table to be InnoDB; otherwise the button says why it is not offered. Nothing is kept and the request keeps waiting.
 
 = Does approving run the call as me? =
 
