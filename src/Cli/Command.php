@@ -593,7 +593,7 @@ final class Command {
 	 * ## OPTIONS
 	 *
 	 * [--policy=<file>]
-	 * : A JSON file with the draft: "rules" (a list of scope, subject, pattern and action), "defaults" (readonly, write and destructive) and "rate_limit". Anything left out keeps its live value.
+	 * : A JSON file with the draft: "rules" (a list of scope, subject, pattern and action), "defaults" (readonly, write, destructive and unknown) and "rate_limit". Anything left out keeps its live value.
 	 *
 	 * [--without-rule=<id>]
 	 * : Try the live policy without this rule (see `wp axle-agent-approvals rules`), instead of a file.
@@ -900,6 +900,9 @@ final class Command {
 	 * [--destructive=<action>]
 	 * : What happens to destructive calls no rule matches.
 	 *
+	 * [--unknown=<action>]
+	 * : What happens to abilities that mark themselves neither read-only nor destructive, and no rule matches.
+	 *
 	 * [--format=<format>]
 	 * : Output format.
 	 * ---
@@ -966,6 +969,7 @@ final class Command {
 			'readonly'       => $settings['defaults']['readonly'],
 			'write'          => $settings['defaults']['write'],
 			'destructive'    => $settings['defaults']['destructive'],
+			'unknown'        => $settings['defaults']['unknown'],
 		);
 
 		if ( $changes ) {
