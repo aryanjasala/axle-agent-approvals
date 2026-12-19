@@ -17,7 +17,7 @@ function axle_agent_approvals_uninstall_site(): void {
 	foreach ( array( 'axle_agent_approvals_', 'agent_governance_' ) as $axle_agent_approvals_prefix ) {
 		wp_clear_scheduled_hook( $axle_agent_approvals_prefix . 'cleanup' );
 		wp_clear_scheduled_hook( $axle_agent_approvals_prefix . 'flush_notifications' );
-		foreach ( array( 'settings', 'rules', 'db_version', 'outbox', 'last_notified', 'reminded', 'webhook_status' ) as $axle_agent_approvals_option ) {
+		foreach ( array( 'settings', 'rules', 'db_version', 'outbox', 'last_notified', 'reminded', 'webhook_status', 'redo' ) as $axle_agent_approvals_option ) {
 			delete_option( $axle_agent_approvals_prefix . $axle_agent_approvals_option );
 		}
 		delete_transient( $axle_agent_approvals_prefix . 'suggestions' );
