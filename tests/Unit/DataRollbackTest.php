@@ -251,6 +251,7 @@ final class DataRollbackTest extends AgentTestCase {
 		$this->caps    = array(
 			'axle_agent_approvals_approve' => true,
 			'edit_post'                    => true,
+			'edit_post_meta'               => true,
 		);
 
 		$plan   = $this->rollback->plan( $rows );
@@ -310,5 +311,21 @@ final class DataRollbackTest extends AgentTestCase {
 
 		$object = Changes::unpack( Changes::pack( new \ArrayObject( array( 1 ) ) ) )['value'];
 		$this->assertNotInstanceOf( \ArrayObject::class, $object );
+	}
+
+	public function test_a_person_who_may_not_edit_that_custom_field_cannot_put_it_back(): void {
+		$rows          = array( $this->row( $this->agent_call() ) );
+		$this->user_id = 2;
+		$this->caps    = array(
+			'axle_agent_approvals_approve' => true,
+			'manage_options'               => true,
+			'edit_post'                    => true,
+		);
+
+		$plan   = $this->rollback->plan( $rows );
+		$result = $this->rollback->run( $plan, 's1' );
+
+		$this->assertSame( array( 'New description' ), $this->meta[5]['_seo_description'] );
+		$this->assertSame( 1, $result['denied'] );
 	}
 }

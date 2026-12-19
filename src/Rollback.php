@@ -325,7 +325,8 @@ final class Rollback {
 			return $taxonomy && current_user_can( (string) $taxonomy->cap->assign_terms );
 		}
 
-		return true;
+		// A custom field is put back only if this person could edit that key themselves, so a protected key stays out of reach.
+		return current_user_can( 'edit_post_meta', $post_id, (string) $item['entry']['key'] );
 	}
 
 	/**
