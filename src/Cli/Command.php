@@ -296,10 +296,15 @@ final class Command {
 	 * <id>
 	 * : Request ID.
 	 *
-	 * @param array $args Positional arguments.
+	 * [--only=<keys>]
+	 * : Approve in part: the input keys to allow, separated by commas, such as title,excerpt. The other fields the request shows are left out of the call. The keys are in the preview's "key" column of `wp axle-agent-approvals get`.
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Options.
 	 */
-	public function approve( $args ): void {
-		$result = $this->approvals->approve( (int) $args[0], get_current_user_id() );
+	public function approve( $args, $assoc_args = array() ): void {
+		$only   = isset( $assoc_args['only'] ) ? array_values( array_filter( array_map( 'trim', explode( ',', (string) $assoc_args['only'] ) ) ) ) : null;
+		$result = $this->approvals->approve( (int) $args[0], get_current_user_id(), $only );
 		if ( is_wp_error( $result ) ) {
 			\WP_CLI::error( $result->get_error_message() );
 			return;
@@ -310,7 +315,7 @@ final class Command {
 			return;
 		}
 
-		\WP_CLI::success( sprintf( 'Request %d was approved and ran.', (int) $result['id'] ) );
+		\WP_CLI::success( sprintf( 'Request %d was approved and ran%s.', (int) $result['id'], null !== $only && '' !== (string) $result['reason'] ? ' (' . lcfirst( rtrim( (string) $result['reason'], '.' ) ) . ')' : '' ) );
 	}
 
 	/**
