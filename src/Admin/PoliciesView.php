@@ -123,11 +123,13 @@ final class PoliciesView {
 			'readonly'    => __( 'Read-only calls', 'axle-agent-approvals' ),
 			'write'       => __( 'Writes', 'axle-agent-approvals' ),
 			'destructive' => __( 'Destructive calls', 'axle-agent-approvals' ),
+			'unknown'     => __( 'Unlabelled abilities', 'axle-agent-approvals' ),
 		);
 		$hints = array(
 			'readonly'    => __( 'Abilities marked read-only, and REST GET requests.', 'axle-agent-approvals' ),
-			'write'       => __( 'Other abilities, and REST POST, PUT and PATCH requests.', 'axle-agent-approvals' ),
+			'write'       => __( 'Abilities marked as changing data but not destructive, and REST POST, PUT and PATCH requests.', 'axle-agent-approvals' ),
 			'destructive' => __( 'Abilities marked destructive, and REST DELETE requests.', 'axle-agent-approvals' ),
+			'unknown'     => __( 'Abilities that do not say whether they read or change data, which most third-party abilities do not. Held by default.', 'axle-agent-approvals' ),
 		);
 		foreach ( $kinds as $kind => $label ) {
 			printf( '<tr><th scope="row"><label for="axle-agent-approvals-default-%1$s">%2$s</label></th><td><select id="axle-agent-approvals-default-%1$s" name="axle_agent_approvals_defaults[%1$s]">', esc_attr( $kind ), esc_html( $label ) );
