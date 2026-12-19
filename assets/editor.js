@@ -187,7 +187,7 @@
 							{ className: 'axle-agent-approvals-editor-confirm', role: 'group', 'aria-label': __( 'Confirm undo', 'axle-agent-approvals' ) },
 							el( 'p', null, 'created' === change.action
 								? __( 'Move this post to the trash?', 'axle-agent-approvals' )
-								: __( 'Put this post back as it was before the agent changed it?', 'axle-agent-approvals' ) ),
+								: __( 'Put the title, content, excerpt and status of this post back as they were before the agent changed it? Custom fields, categories, tags and the featured image stay as they are.', 'axle-agent-approvals' ) ),
 							el(
 								Button,
 								{
