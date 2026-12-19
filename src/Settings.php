@@ -24,7 +24,7 @@ final class Settings {
 	public const ACTIONS          = array( self::ALLOW, self::DENY, self::REQUIRE_APPROVAL );
 
 	public const SCOPES = array( 'agent', 'user', 'role', 'default' );
-	public const KINDS  = array( 'readonly', 'write', 'destructive' );
+	public const KINDS  = array( 'readonly', 'write', 'destructive', 'unknown' );
 
 	/**
 	 * Settings for this request, after sanitising.
@@ -56,6 +56,7 @@ final class Settings {
 				'readonly'    => self::ALLOW,
 				'write'       => self::ALLOW,
 				'destructive' => self::REQUIRE_APPROVAL,
+				'unknown'     => self::REQUIRE_APPROVAL,
 			),
 		);
 	}
@@ -166,8 +167,9 @@ final class Settings {
 		 * Filters what happens to an agent call that no rule matches.
 		 *
 		 * Keys are the kinds of call: readonly (abilities marked read-only, REST
-		 * GET), write (other abilities, REST POST, PUT and PATCH) and destructive
-		 * (abilities marked destructive, REST DELETE). Values are allow, deny or
+		 * GET), write (abilities marked as not read-only and not destructive, REST
+		 * POST, PUT and PATCH), destructive (abilities marked destructive, REST
+		 * DELETE) and unknown (abilities that set neither annotation). Values are allow, deny or
 		 * require_approval. An invalid value keeps the saved setting.
 		 *
 		 * @param array $defaults Action per kind.
