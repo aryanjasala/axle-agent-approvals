@@ -78,6 +78,9 @@ final class RestPrecheckTest extends AgentTestCase {
 			}
 			public function set_url_params( $params ) {}
 			public function set_attributes( $attributes ) {}
+			public function sanitize_params() {
+				return true;
+			}
 		};
 	}
 
@@ -101,7 +104,7 @@ final class RestPrecheckTest extends AgentTestCase {
 					array(
 						'methods'             => array( 'DELETE' => true ),
 						'permission_callback' => static function () {
-							return new \WP_Error( 'rest_cannot_delete', 'No.' );
+							return new \WP_Error( 'rest_cannot_delete', 'No.', array( 'status' => 403 ) );
 						},
 					),
 				),
@@ -143,5 +146,42 @@ final class RestPrecheckTest extends AgentTestCase {
 		$server = $this->server( array() );
 
 		$this->assertFalse( RestGuard::permitted( $server, $this->request( 'POST', '/wp/v2/nothing' ), '/wp/v2/nothing', 'POST' ) );
+	}
+
+	public function test_an_answer_that_is_not_a_plain_refusal_is_held(): void {
+		$cases = array(
+			'not found' => new \WP_Error( 'rest_plugin_not_found', 'No.', array( 'status' => 404 ) ),
+			'no data'   => new \WP_Error( 'rest_odd', 'No.' ),
+			'true'      => true,
+		);
+		foreach ( $cases as $name => $answer ) {
+			$server = $this->server(
+				array(
+					'/wp/v2/things/(?P<id>[\d]+)' => array(
+						array(
+							'methods'             => array( 'POST' => true ),
+							'permission_callback' => static function () use ( $answer ) {
+								return $answer;
+							},
+						),
+					),
+				)
+			);
+			$this->assertTrue( RestGuard::permitted( $server, $this->request( 'POST', '/wp/v2/things/1' ), '/wp/v2/things/1', 'POST' ), $name );
+		}
+
+		$refused = $this->server(
+			array(
+				'/wp/v2/things/(?P<id>[\d]+)' => array(
+					array(
+						'methods'             => array( 'POST' => true ),
+						'permission_callback' => static function () {
+							return false;
+						},
+					),
+				),
+			)
+		);
+		$this->assertFalse( RestGuard::permitted( $refused, $this->request( 'POST', '/wp/v2/things/1' ), '/wp/v2/things/1', 'POST' ) );
 	}
 }

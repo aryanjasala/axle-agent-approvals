@@ -134,7 +134,9 @@ final class RestGuard implements Service {
 	 * so nothing is queued that could never run.
 	 *
 	 * Returns true when it cannot tell (no server, or a route with no permission
-	 * callback), and false for a route that does not exist, which only answers 404.
+	 * callback) and for any answer but a plain refusal (false, or a 401 or 403
+	 * error), so a doubt is held and never let through. False for a route that
+	 * does not exist, which only answers 404.
 	 *
 	 * @param mixed            $server  REST server.
 	 * @param \WP_REST_Request $request Request.
@@ -162,7 +164,18 @@ final class RestGuard implements Service {
 		$check->set_url_params( array_filter( $found['matches'], 'is_string', ARRAY_FILTER_USE_KEY ) );
 		$check->set_attributes( $handler );
 
-		return true === call_user_func( $handler['permission_callback'], $check );
+		// WordPress sanitizes the arguments before it asks the route; some checks read the cleaned value.
+		$check->sanitize_params();
+
+		$answer = call_user_func( $handler['permission_callback'], $check );
+
+		if ( is_wp_error( $answer ) ) {
+			$data = $answer->get_error_data();
+			// Only a plain refusal is skipped. Anything else, such as a missing item, is held: a person can still look at it.
+			return ! ( is_array( $data ) && in_array( (int) ( $data['status'] ?? 0 ), array( 401, 403 ), true ) );
+		}
+
+		return false !== $answer;
 	}
 
 	/**
