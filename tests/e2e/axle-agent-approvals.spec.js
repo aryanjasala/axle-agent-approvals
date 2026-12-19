@@ -1073,4 +1073,21 @@ test.describe( 'Axle Agent Approvals', () => {
 			await bot.context.dispose();
 		} );
 	} );
+
+	test.describe( 'clean-up', () => {
+		test( 'the hourly clean-up deletes every old log row, not only the first 1000', async () => {
+			wpEval( `global $wpdb;
+				$t = $wpdb->prefix . "axle_agent_approvals_log";
+				for ( $n = 0; $n < 25; $n++ ) {
+					$values = array();
+					for ( $i = 0; $i < 100; $i++ ) {
+						$values[] = "('2020-01-01 00:00:00', 'purge-test', 'allowed')";
+					}
+					$wpdb->query( "INSERT INTO $t (created, identity, decision) VALUES " . implode( ',', $values ) );
+				}` );
+			expect( Number( one( "SELECT COUNT(*) FROM wp_axle_agent_approvals_log WHERE identity = 'purge-test'" ) ) ).toBeGreaterThan( 1000 );
+			wp( 'cron', 'event', 'run', 'axle_agent_approvals_cleanup' );
+			expect( Number( one( "SELECT COUNT(*) FROM wp_axle_agent_approvals_log WHERE identity = 'purge-test'" ) ) ).toBe( 0 );
+		} );
+	} );
 } );
