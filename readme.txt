@@ -154,6 +154,10 @@ Each number counts only the requests that person could open and decide. Having t
 
 Approving it is refused and the request ends, since the call would run as that user. Rejecting still works. The same happens to the waiting requests of a person who reports a sign-in that was not theirs in Axle Sessions.
 
+= Can a call that uploads a file be held? =
+
+No. A file cannot wait in the queue and run later, so a held upload is refused with a clear message and nothing is changed. A person can upload it in wp-admin, or you can add a rule that allows the agent to upload.
+
 = Does it slow down people using wp-admin? =
 
 No. Calls from people signed in to wp-admin are not agent calls, so they pass straight through. Agent calls cost one or two small database writes for the log.
