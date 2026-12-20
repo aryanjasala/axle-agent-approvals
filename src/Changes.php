@@ -258,7 +258,9 @@ final class Changes implements Service {
 			return $value;
 		}
 
-		$this->context->add_change( self::option_entry( $ref, $name, true, $old_value ) );
+		// update_option() on an option that does not exist yet adds it: an old value of false is then no value at all.
+		$existed = ! ( false === $old_value && null === get_option( $name, null ) );
+		$this->context->add_change( self::option_entry( $ref, $name, $existed, $old_value ) );
 
 		return $value;
 	}

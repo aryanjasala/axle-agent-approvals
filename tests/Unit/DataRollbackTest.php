@@ -228,6 +228,20 @@ final class DataRollbackTest extends AgentTestCase {
 		$this->assertArrayNotHasKey( 'brand_new', $this->site );
 	}
 
+	public function test_an_option_created_by_update_option_is_removed_not_set_to_false(): void {
+		$this->context->push_frame( array( 'call' => array() ) );
+		// update_option() on a missing option passes false as the old value, then adds it.
+		$this->changes->before_option( 'x', 'brand_new', false );
+		$this->site['brand_new'] = 'x';
+		$this->changes->after_option( 'brand_new' );
+		$rows = array( $this->row( $this->context->pop_frame( 1 )['changes'] ) );
+
+		$plan = $this->rollback->plan( $rows );
+		$this->rollback->run( $plan, 's1' );
+
+		$this->assertArrayNotHasKey( 'brand_new', $this->site );
+	}
+
 	public function test_a_person_who_may_not_edit_the_post_does_not_learn_its_title_or_roll_it_back(): void {
 		$rows            = array( $this->row( $this->agent_call() ) );
 		$this->user_id   = 2;
