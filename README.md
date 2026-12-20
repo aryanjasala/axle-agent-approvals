@@ -51,6 +51,7 @@ It governs agents and adds no way in: no abilities and no REST routes of its own
 - Notifications: an email and a webhook message (JSON or Slack format) for each waiting request, with what it would change and a link. A burst is grouped into one message, a reminder goes out before a request expires, and each person sets their own email, reminder and toolbar count. Nobody can approve from a link: wp-admin asks you to sign in and confirm
 - The toolbar, menu and tab title show how many requests wait for the signed-in person to decide: only requests on things they could open, so one approver never reads a number, or a title, that belongs to another. The tab title follows the queue without a reload, and the admin bar item stays on phones as an icon
 - Never without an approver: if a role clean-up takes the approver capability off every role, administrators still approve, and a notice on the plugin's screen gives it back in one click
+- Safe out of the box: a new site starts with ordinary, editable rules that hold plugin, theme, user, application password and settings changes made by an agent
 - Privacy export and erase, WP-CLI for everything, and a Site Health check
 
 ## Install
