@@ -241,6 +241,7 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_rollback_limit` | filter | `( int $rows )`. Most calls one rollback reads, in pages of 5000. A longer session is not rolled back in part. Default 50000, 100 to 500000 |
 | `axle_agent_approvals_cleanup_budget` | filter | `( int $seconds )`. How long one clean-up may spend deleting old rows, 1000 at a time. Default 20, 1 to 300 |
 | `axle_agent_approvals_retention_days` | filter | `( int $days )`. Days log entries and decided requests are kept. Default 30 |
+| `axle_agent_approvals_starter_rules` | filter | `( array[] $rules )`. The rules a site starts with, which hold plugin, theme, user, application password and settings changes. Saved once, only on a site with no rules. Return an empty array to start with none |
 | `axle_agent_approvals_dry_run` | filter | `( array\|null $preview, array $call )`. Your own preview: `summary`, `changes` (`field`, `before`, `after`, and optionally `key`, the input key it comes from, which lets an approver allow that field alone), optional `object` (`type`, `id`, `label`, `url`) |
 | `axle_agent_approvals_ability_preview` | filter | `( array $preview, string $name, mixed $input )`. The preview of an ability without its own: `supported` (false) and `summary` from the ability's label and description |
 | `axle_agent_approvals_notify_recipients` | filter | `( string[] $emails, array $request, string $kind )`. Who gets the email about a held call or a reminder (`held` or `reminder`). Default every approver who could open the call's object and has not turned the email off, at most 50 |
@@ -296,6 +297,7 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_session_rollback_undone` | action | `( string $scope, array $result )`. The settings, custom fields and term lists a rollback put back were set to the agent's version again. `$result`: `restored`, `failed`, `denied` |
 | `axle_agent_approvals_settings_saved` | action | `( array $settings, array $old )`. The settings changed |
 | `axle_agent_approvals_rules_saved` | action | `( array[] $rules, array[] $old )`. The saved rules changed |
+| `axle_agent_approvals_starter_rules_added` | action | `( array[] $rules )`. The starter rules were saved on a site that had no rules |
 | `axle_agent_approvals_cleaned_up` | action | `( array $result )`. After the hourly clean-up: `expired`, `log`, `requests` |
 | `axle_agent_approvals_capability_restored` | action | `( string[] $roles, int $user_id )`. The approver capability was given back, from the notice on Tools > AI Agents or WP-CLI |
 | `axle_agent_approvals_capability_removed` | action | `( string[] $roles )`. Deactivating took the approver capability off these roles |
@@ -365,7 +367,7 @@ wp axle-agent-approvals delete-rule <id>
 wp axle-agent-approvals simulate [--policy=<file>] [--without-rule=<id>] [--days=<n>] [--format=<format>]   # try a draft on past calls, saves nothing
 wp axle-agent-approvals evidence <session> > evidence.json   # signed JSON evidence for a session, on standard output
 wp axle-agent-approvals verify-evidence <file>               # check the signature
-wp axle-agent-approvals settings [--rate-limit=<n>] [--retention-days=<n>] [--email=on|off] [--notice=on|off] [--webhook-url=<url>] [--webhook-format=json|slack] [--batch-minutes=<n>] [--reminder-hours=<n>] [--readonly=<action>] [--write=<action>] [--destructive=<action>]
+wp axle-agent-approvals settings [--rate-limit=<n>] [--retention-days=<n>] [--email=on|off] [--notice=on|off] [--webhook-url=<url>] [--webhook-format=json|slack] [--batch-minutes=<n>] [--reminder-hours=<n>] [--readonly=<action>] [--write=<action>] [--destructive=<action>] [--unknown=<action>]
 wp axle-agent-approvals notify-test                       # send a test message to the webhook
 wp axle-agent-approvals notify-user <user> [--email=on|off] [--reminder=on|off] [--notice=on|off] [--format=<format>]
 wp axle-agent-approvals remind                            # remind about requests close to expiring now

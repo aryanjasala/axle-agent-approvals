@@ -20,7 +20,7 @@ It governs agents: it only holds, refuses and records what they do. It adds no a
 
 1. Install and activate the plugin. Administrators get the approver capability (`axle_agent_approvals_approve`), and the plugin adds Tools > AI Agents.
 2. Give each AI agent its own application password under Users > Profile > Application Passwords, or connect it through the MCP adapter plugin. Each application password counts as its own agent.
-3. Open Tools > AI Agents > Policies. By default, read-only calls run, writes run and are logged, and destructive calls wait for approval. Add rules for an agent, a user, a role or every agent, and use **Try this policy** to see what they would have done to past calls before you save them.
+3. Open Tools > AI Agents > Policies. By default, read-only calls run, writes run and are logged, and destructive calls wait for approval. A new site also starts with rules that hold plugin, theme, user, application password and settings changes made by an agent. They are ordinary rules: edit or remove them. Add rules for an agent, a user, a role or every agent, and use **Try this policy** to see what they would have done to past calls before you save them.
 4. Under **Notifications and webhook** on the same tab, choose whether approvers get an email and a count in the toolbar, and set a webhook address if you want a message in Slack or another tool. Both are optional.
 5. When a call is held, open it from the email, the toolbar or Tools > AI Agents, read the preview of what it would change, and approve or reject it.
 
@@ -190,6 +190,10 @@ Approvers who could open what the call touches, for example the post it would tr
 = Does trying a policy change anything? =
 
 No. It decides each logged call again with the same function live calls use, under today's policies and under the draft, and shows the difference. It leaves out the pause and anything the `axle_agent_approvals_policy` filter decides in code.
+
+= What happens to an ability that does not say whether it reads or changes data? =
+
+It waits for approval. An ability that sets neither a read-only nor a destructive annotation is treated as unlabelled, and has its own row under "When no rule matches" on the Policies tab, and `--unknown` in WP-CLI. Abilities marked read-only run, and abilities marked as changing data but not destructive follow the write default.
 
 = Does it work on multisite? =
 

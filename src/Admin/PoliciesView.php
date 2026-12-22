@@ -99,6 +99,8 @@ final class PoliciesView {
 		echo '<section class="axle-card" id="axle-agent-approvals-rules" aria-labelledby="axle-agent-approvals-rules-title"><h2 class="axle-card__title" id="axle-agent-approvals-rules-title">' . esc_html__( 'Rules', 'axle-agent-approvals' ) . '</h2>';
 		echo '<p class="description">' . esc_html__( 'The first matching rule wins, checking rules for the agent first, then its user, then its role, then every agent. Patterns match ability names or REST routes: * matches anything. Start a pattern with a method to match only REST calls with it, such as "DELETE /wp/v2/*".', 'axle-agent-approvals' ) . '</p>';
 
+		echo '<p class="description">' . esc_html__( 'A site starts with rules that hold plugin, theme, user, application password and settings changes made by an agent. They are ordinary rules: edit or remove them here.', 'axle-agent-approvals' ) . '</p>';
+
 		echo '<table class="widefat axle-agent-approvals-stack axle-agent-approvals-rules"><thead><tr><th scope="col">' . esc_html__( 'Applies to', 'axle-agent-approvals' ) . '</th><th scope="col">' . esc_html__( 'Which one', 'axle-agent-approvals' ) . '</th><th scope="col">' . esc_html__( 'Ability or route', 'axle-agent-approvals' ) . '</th><th scope="col">' . esc_html__( 'Then', 'axle-agent-approvals' ) . '</th><th scope="col"><span class="screen-reader-text">' . esc_html__( 'Remove', 'axle-agent-approvals' ) . '</span></th></tr></thead><tbody>';
 		$index = 0;
 		foreach ( $rules as $rule ) {
@@ -123,11 +125,13 @@ final class PoliciesView {
 			'readonly'    => __( 'Read-only calls', 'axle-agent-approvals' ),
 			'write'       => __( 'Writes', 'axle-agent-approvals' ),
 			'destructive' => __( 'Destructive calls', 'axle-agent-approvals' ),
+			'unknown'     => __( 'Unlabelled abilities', 'axle-agent-approvals' ),
 		);
 		$hints = array(
 			'readonly'    => __( 'Abilities marked read-only, and REST GET requests.', 'axle-agent-approvals' ),
-			'write'       => __( 'Other abilities, and REST POST, PUT and PATCH requests.', 'axle-agent-approvals' ),
+			'write'       => __( 'Abilities marked as changing data but not destructive, and REST POST, PUT and PATCH requests.', 'axle-agent-approvals' ),
 			'destructive' => __( 'Abilities marked destructive, and REST DELETE requests.', 'axle-agent-approvals' ),
+			'unknown'     => __( 'Abilities that do not say whether they read or change data, which most third-party abilities do not. Held by default.', 'axle-agent-approvals' ),
 		);
 		foreach ( $kinds as $kind => $label ) {
 			printf( '<tr><th scope="row"><label for="axle-agent-approvals-default-%1$s">%2$s</label></th><td><select id="axle-agent-approvals-default-%1$s" name="axle_agent_approvals_defaults[%1$s]">', esc_attr( $kind ), esc_html( $label ) );

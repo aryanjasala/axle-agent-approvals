@@ -18,8 +18,9 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Schema {
 
-	public const DB_VERSION        = '2';
+	public const DB_VERSION        = '3';
 	public const DB_VERSION_OPTION = 'axle_agent_approvals_db_version';
+	public const STARTER_OPTION    = 'axle_agent_approvals_starter_rules';
 	public const CAPABILITY        = 'axle_agent_approvals_approve';
 	public const CRON_HOOK         = 'axle_agent_approvals_cleanup';
 
@@ -147,12 +148,42 @@ final class Schema {
 		if ( '' !== $from && version_compare( $from, '2', '<' ) ) {
 			self::backfill_objects();
 		}
+		self::seed_starter_rules();
 		self::grant_capability();
 		update_option( self::DB_VERSION_OPTION, self::DB_VERSION, false );
 
 		if ( ! wp_next_scheduled( self::CRON_HOOK ) ) {
 			wp_schedule_event( time() + HOUR_IN_SECONDS, 'hourly', self::CRON_HOOK );
 		}
+	}
+
+	/**
+	 * Saves the starter rules once, on a site that has no rules of its own, so
+	 * plugin installs, user changes and settings changes made by an agent wait
+	 * for a person out of the box. They are ordinary rules: edit or remove them
+	 * on the Policies screen, and they are not added again.
+	 */
+	public static function seed_starter_rules(): void {
+		if ( get_option( self::STARTER_OPTION ) ) {
+			return;
+		}
+
+		$stored = get_option( Settings::RULES_OPTION, array() );
+		if ( empty( $stored ) ) {
+			$rules = Settings::starter_rules();
+			if ( $rules ) {
+				update_option( Settings::RULES_OPTION, $rules, true );
+
+				/**
+				 * Fires after the starter rules were saved on a site that had no rules.
+				 *
+				 * @param array[] $rules The rules.
+				 */
+				do_action( 'axle_agent_approvals_starter_rules_added', $rules );
+			}
+		}
+
+		update_option( self::STARTER_OPTION, '1', false );
 	}
 
 	/**

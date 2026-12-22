@@ -61,7 +61,10 @@ final class AbilityGuardTest extends AgentTestCase {
 	public function test_kind_follows_the_annotations(): void {
 		$this->assertSame( 'readonly', AbilityGuard::kind( array( 'annotations' => array( 'readonly' => true ) ) ) );
 		$this->assertSame( 'destructive', AbilityGuard::kind( array( 'annotations' => array( 'destructive' => true ) ) ) );
-		$this->assertSame( 'write', AbilityGuard::kind( array() ) );
+		$this->assertSame( 'write', AbilityGuard::kind( array( 'annotations' => array( 'destructive' => false ) ) ) );
+		$this->assertSame( 'write', AbilityGuard::kind( array( 'annotations' => array( 'readonly' => false ) ) ) );
+		$this->assertSame( 'unknown', AbilityGuard::kind( array() ), 'No annotations at all.' );
+		$this->assertSame( 'unknown', AbilityGuard::kind( array( 'annotations' => array( 'readonly' => null, 'destructive' => null ) ) ), 'Core fills the annotations with null.' ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
 	}
 
 	public function test_wrap_leaves_odd_arguments_alone(): void {
@@ -135,7 +138,7 @@ final class AbilityGuardTest extends AgentTestCase {
 		$guard = new AbilityGuard( $this->gate, $this->context, false );
 		$args  = $guard->wrap(
 			$this->args(
-				array(),
+				array( 'destructive' => false ),
 				static function () {
 					throw new \RuntimeException( 'boom' );
 				}
@@ -206,7 +209,7 @@ final class AbilityGuardTest extends AgentTestCase {
 		$sentinel = new \WP_Filter_Sentinel();
 		$args     = $guard->wrap(
 			$this->args(
-				array(),
+				array( 'destructive' => false ),
 				static function () {
 					return 'saved';
 				}
@@ -214,7 +217,7 @@ final class AbilityGuardTest extends AgentTestCase {
 			'my/save'
 		);
 
-		$this->assertSame( $sentinel, $guard->pre_execute( $sentinel, 'my/save', array( 'id' => 1 ), $this->ability( array() ) ) );
+		$this->assertSame( $sentinel, $guard->pre_execute( $sentinel, 'my/save', array( 'id' => 1 ), $this->ability( array( 'destructive' => false ) ) ) );
 		$this->assertSame( array(), $this->wpdb->inserted );
 
 		$this->assertSame( 'saved', $args['execute_callback']( array( 'id' => 1 ) ) );
