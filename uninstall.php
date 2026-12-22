@@ -21,6 +21,10 @@ function axle_agent_approvals_uninstall_site(): void {
 			delete_option( $axle_agent_approvals_prefix . $axle_agent_approvals_option );
 		}
 		delete_transient( $axle_agent_approvals_prefix . 'suggestions' );
+		delete_option( $axle_agent_approvals_prefix . 'pending_gen' );
+		// The short waiting-count transients.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Removing the plugin's own cached numbers on uninstall.
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE option_name LIKE %s OR option_name LIKE %s', $wpdb->options, $wpdb->esc_like( '_transient_' . $axle_agent_approvals_prefix ) . '%', $wpdb->esc_like( '_transient_timeout_' . $axle_agent_approvals_prefix ) . '%' ) );
 
 		foreach ( array( 'dismissed_suggestions', 'steps_dismissed', 'tried_policy', 'notify' ) as $axle_agent_approvals_meta ) {
 			delete_metadata( 'user', 0, $axle_agent_approvals_prefix . $axle_agent_approvals_meta, '', true );
