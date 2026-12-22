@@ -161,9 +161,9 @@ final class Rollback {
 		} else {
 			$item['note'] = $item['revision_id']
 				/* translators: %s: post status, such as publish. */
-				? sprintf( __( 'Restores the revision saved before the agent changed it, with status "%s".', 'axle-agent-approvals' ), $item['status'] )
+				? sprintf( __( 'Restores the title, content and excerpt from the revision saved before the agent changed it, with status "%s". Custom fields, categories, tags, the featured image, the slug and the menu order stay as they are.', 'axle-agent-approvals' ), $item['status'] )
 				/* translators: %s: post status, such as publish. */
-				: sprintf( __( 'Restores the title, content and excerpt saved before the agent changed it, with status "%s".', 'axle-agent-approvals' ), $item['status'] );
+				: sprintf( __( 'Restores the title, content and excerpt saved before the agent changed it, with status "%s". Custom fields, categories, tags and the featured image stay as they are.', 'axle-agent-approvals' ), $item['status'] );
 		}
 
 		return $item;

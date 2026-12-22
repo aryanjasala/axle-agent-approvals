@@ -405,7 +405,7 @@ test.describe( 'Axle Agent Approvals', () => {
 		await page.goto( `${ SCREEN }&tab=sessions` );
 		await page.locator( 'tr', { hasText: 'rollback-bot (admin)' } ).getByRole( 'link', { name: 'Review' } ).click();
 		const plan = page.locator( '.axle-agent-approvals-plan' );
-		await expect( plan ).toContainText( 'Restores the revision saved before the agent changed it' );
+		await expect( plan ).toContainText( 'Restores the title, content and excerpt from the revision saved before the agent changed it' );
 		await expect( plan ).toContainText( 'Created by the agent. Moves to the trash.' );
 		await expect( plan.locator( '.axle-agent-approvals-other' ) ).toContainText( '/wp/v2/settings' );
 

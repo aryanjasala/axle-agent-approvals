@@ -120,7 +120,15 @@ final class Review {
 	 * @return array[]
 	 */
 	private static function object_caps( array $request ): array {
-		$object = Requests::object_of( (string) ( $request['dry_run'] ?? '' ) );
+		// The queue count reads rows without their preview, so the stored object columns come first.
+		if ( ! empty( $request['object_type'] ) && ! empty( $request['object_id'] ) ) {
+			$object = array(
+				'type' => (string) $request['object_type'],
+				'id'   => (int) $request['object_id'],
+			);
+		} else {
+			$object = Requests::object_of( (string) ( $request['dry_run'] ?? '' ) );
+		}
 		$type   = $object['type'];
 		$id     = $object['id'];
 		$delete = 'DELETE' === strtoupper( (string) ( $request['method'] ?? '' ) );
@@ -281,6 +289,98 @@ final class Review {
 	 * @return bool
 	 */
 	private static function call_allowed( array $request, int $user_id ): bool {
+		$memo = ! empty( $request['id'] ) ? (int) $request['id'] . '|' . $user_id . '|' . md5( (string) ( $request['input'] ?? '' ) ) : '';
+		if ( '' !== $memo && isset( self::$allowed[ $memo ] ) ) {
+			return self::$allowed[ $memo ];
+		}
+
+		$allowed = self::call_allowed_uncached( $request, $user_id );
+		if ( '' !== $memo ) {
+			self::$allowed[ $memo ] = $allowed;
+		}
+
+		return $allowed;
+	}
+
+	/**
+	 * Answers of call_allowed() for this request of the page, by request and person.
+	 *
+	 * @var array<string, bool>
+	 */
+	private static array $allowed = array();
+
+	/**
+	 * Route tables already read, so a long queue reads them once.
+	 *
+	 * @var array{server: object|null, routes: array}
+	 */
+	private static array $routes = array(
+		'server' => null,
+		'routes' => array(),
+	);
+
+	/**
+	 * Forgets what this request learned about routes and permission checks, for
+	 * tests and long-running commands.
+	 */
+	public static function reset(): void {
+		self::$allowed = array();
+		self::$routes  = array(
+			'server' => null,
+			'routes' => array(),
+		);
+	}
+
+	/**
+	 * The handler of a REST route for a method, and what the route pattern captured.
+	 *
+	 * @param object|null $server REST server, or null for the current one.
+	 * @param string      $route  Route, such as /wp/v2/posts/12.
+	 * @param string      $method HTTP method.
+	 * @return array{handler: array, matches: array}|null Null when no route takes it.
+	 */
+	public static function route_handler( $server, string $route, string $method ): ?array {
+		if ( ! is_object( $server ) && function_exists( 'rest_get_server' ) ) {
+			$server = rest_get_server();
+		}
+		if ( ! is_object( $server ) || ! method_exists( $server, 'get_routes' ) ) {
+			return null;
+		}
+
+		// get_routes() rebuilds and filters the whole table on every call.
+		if ( self::$routes['server'] !== $server ) {
+			self::$routes = array(
+				'server' => $server,
+				'routes' => (array) $server->get_routes(),
+			);
+		}
+
+		$method = strtoupper( $method );
+		foreach ( self::$routes['routes'] as $pattern => $handlers ) {
+			if ( ! preg_match( '@^' . $pattern . '$@i', $route, $matches ) ) {
+				continue;
+			}
+			foreach ( (array) $handlers as $handler ) {
+				if ( ! empty( $handler['methods'][ $method ] ) ) {
+					return array(
+						'handler' => $handler,
+						'matches' => $matches,
+					);
+				}
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * The uncached part of call_allowed().
+	 *
+	 * @param array $request The request row.
+	 * @param int   $user_id The approver.
+	 * @return bool
+	 */
+	private static function call_allowed_uncached( array $request, int $user_id ): bool {
 		$input = json_decode( (string) ( $request['input'] ?? '' ), true );
 
 		if ( 'ability' === ( $request['source'] ?? '' ) ) {
@@ -301,35 +401,29 @@ final class Review {
 		$route  = (string) ( $request['target'] ?? '' );
 		$method = strtoupper( (string) ( $request['method'] ?? '' ) );
 		$input  = is_array( $input ) ? $input : array();
+		$found  = self::route_handler( null, $route, $method );
 
-		foreach ( rest_get_server()->get_routes() as $pattern => $handlers ) {
-			if ( ! preg_match( '@^' . $pattern . '$@i', $route, $matches ) ) {
-				continue;
-			}
-			foreach ( (array) $handlers as $handler ) {
-				if ( empty( $handler['methods'][ $method ] ) ) {
-					continue;
-				}
-				if ( empty( $handler['permission_callback'] ) || ! is_callable( $handler['permission_callback'] ) ) {
-					return false;
-				}
-
-				$rest = new \WP_REST_Request( $method, $route );
-				$rest->set_url_params( array_filter( $matches, 'is_string', ARRAY_FILTER_USE_KEY ) );
-				$rest->set_query_params( (array) ( $input['query'] ?? array() ) );
-				$rest->set_body_params( (array) ( $input['body'] ?? array() ) );
-				$rest->set_attributes( $handler );
-
-				return self::as_user(
-					$user_id,
-					static function () use ( $handler, $rest ): bool {
-						return true === call_user_func( $handler['permission_callback'], $rest );
-					}
-				);
-			}
+		if ( ! $found ) {
+			return true;
 		}
 
-		return true;
+		$handler = $found['handler'];
+		if ( empty( $handler['permission_callback'] ) || ! is_callable( $handler['permission_callback'] ) ) {
+			return false;
+		}
+
+		$rest = new \WP_REST_Request( $method, $route );
+		$rest->set_url_params( array_filter( $found['matches'], 'is_string', ARRAY_FILTER_USE_KEY ) );
+		$rest->set_query_params( (array) ( $input['query'] ?? array() ) );
+		$rest->set_body_params( (array) ( $input['body'] ?? array() ) );
+		$rest->set_attributes( $handler );
+
+		return self::as_user(
+			$user_id,
+			static function () use ( $handler, $rest ): bool {
+				return true === call_user_func( $handler['permission_callback'], $rest );
+			}
+		);
 	}
 
 	/**

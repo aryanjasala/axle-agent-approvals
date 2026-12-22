@@ -43,6 +43,9 @@ abstract class AgentTestCase extends TestCase {
 	/** @var array<string, int> Single events scheduled, by hook. */
 	protected $scheduled = array();
 
+	/** @var array<string, mixed> Transients. */
+	protected $transients = array();
+
 	/** @var array<string, mixed> Object cache. */
 	protected $cache = array();
 
@@ -143,6 +146,20 @@ abstract class AgentTestCase extends TestCase {
 				public function get_routes(): array {
 					return array();
 				}
+			}
+		);
+		\AryanX\Axle\AgentApprovals\Review::reset();
+		$this->transients = array();
+		Functions\when( 'wp_using_ext_object_cache' )->justReturn( false );
+		Functions\when( 'get_transient' )->alias(
+			function ( $key ) {
+				return $this->transients[ $key ] ?? false;
+			}
+		);
+		Functions\when( 'set_transient' )->alias(
+			function ( $key, $value ) {
+				$this->transients[ $key ] = $value;
+				return true;
 			}
 		);
 		Functions\when( 'wp_cache_get' )->alias(

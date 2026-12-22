@@ -187,6 +187,7 @@ final class RollbackTest extends AgentTestCase {
 		$this->assertSame( 41, $plan['posts'][0]['revision_id'], 'The earliest change in the session wins.' );
 		$this->assertSame( 'publish', $plan['posts'][0]['status'] );
 		$this->assertTrue( $plan['posts'][0]['possible'] );
+		$this->assertStringContainsString( 'Custom fields, categories, tags', $plan['posts'][0]['note'], 'The plan says what is not restored.' );
 		$this->assertSame( 'trash', $plan['posts'][1]['action'] );
 		$this->assertTrue( $plan['posts'][1]['possible'] );
 		$this->assertSame( array( '/wp/v2/settings', '/wp/v2/posts/5' ), array_column( $plan['other'], 'target' ) );
