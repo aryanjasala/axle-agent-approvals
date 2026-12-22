@@ -108,7 +108,7 @@ Approval emails are not sent to an external service by this plugin. They go to y
 
 = Privacy =
 
-The log and the queue hold user IDs, IP addresses and what agents sent. Inputs are stored with secret-looking keys and credential-looking values (tokens, API keys, passwords, also inside JSON text) removed, except for a held call, which keeps its full input until it is decided so it can run as sent. That full input is never shown, emailed or sent to the webhook. Previews of settings changes show values only for the core settings of Settings > General, Writing and Reading; other settings, such as a plugin's API key, are only said to change. When someone undoes an agent change, their user ID is kept with that change. The plugin takes part in Tools > Export Personal Data and Tools > Erase Personal Data (which keeps a record that calls happened, without the user, IP address or input, and removes a person from the changes they undid), adds suggested text to Settings > Privacy, and deletes log entries after 30 days.
+The log and the queue hold user IDs, IP addresses and what agents sent. Inputs are stored with secret-looking keys and credential-looking values (tokens, API keys, passwords, also inside JSON text) removed, except for a held call, which keeps its full input until it is decided so it can run as sent. That full input is sealed in the database with a key made from your site's salts, so a copy of the database without wp-config.php does not carry it in the clear, and it is never shown, emailed or sent to the webhook. Previews of settings changes show values only for the core settings of Settings > General, Writing and Reading; other settings, such as a plugin's API key, are only said to change. When someone undoes an agent change, their user ID is kept with that change. The plugin takes part in Tools > Export Personal Data and Tools > Erase Personal Data (which keeps a record that calls happened, without the user, IP address or input, and removes a person from the changes they undid), adds suggested text to Settings > Privacy, and deletes log entries after 30 days.
 
 = WP-CLI =
 
@@ -154,6 +154,10 @@ Each number counts only the requests that person could open and decide. Having t
 = What happens to a request when its application password is revoked? =
 
 Approving it is refused and the request ends, since the call would run as that user. Rejecting still works. The same happens to the waiting requests of a person who reports a sign-in that was not theirs in Axle Sessions.
+
+= Can a call that uploads a file be held? =
+
+No. A file cannot wait in the queue and run later, so a held upload is refused with a clear message and nothing is changed. A person can upload it in wp-admin, or you can add a rule that allows the agent to upload.
 
 = Does it slow down people using wp-admin? =
 

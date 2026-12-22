@@ -429,6 +429,10 @@ final class Command {
 			$rows  = $since ? $this->log->identity_rows( $identity, (int) $since ) : array();
 		}
 
+		if ( $this->log->was_truncated() ) {
+			\WP_CLI::error( sprintf( 'This reads more than %d calls, so only part of it would be rolled back. Narrow it with --since, or raise the axle_agent_approvals_rollback_limit filter.', Log::rollback_limit() ) );
+		}
+
 		$plan    = $this->rollback->plan( $rows );
 		$include = array();
 		$items   = array();

@@ -405,7 +405,7 @@ test.describe( 'Axle Agent Approvals', () => {
 		await page.goto( `${ SCREEN }&tab=sessions` );
 		await page.locator( 'tr', { hasText: 'rollback-bot (admin)' } ).getByRole( 'link', { name: 'Review' } ).click();
 		const plan = page.locator( '.axle-agent-approvals-plan' );
-		await expect( plan ).toContainText( 'Restores the revision saved before the agent changed it' );
+		await expect( plan ).toContainText( 'Restores the title, content and excerpt from the revision saved before the agent changed it' );
 		await expect( plan ).toContainText( 'Created by the agent. Moves to the trash.' );
 		await expect( plan.locator( '.axle-agent-approvals-plan-data' ) ).toContainText( 'Setting blogdescription' );
 
@@ -1071,6 +1071,64 @@ test.describe( 'Axle Agent Approvals', () => {
 			await expect( shown.first() ).toContainText( 'Refused' );
 			await expect( shown.first() ).toContainText( 'Axle Read-Only Mode freeze' );
 			await bot.context.dispose();
+		} );
+	} );
+
+	test.describe( 'held input at rest', () => {
+		test( 'a held call waits sealed in the table and still runs as sent when approved', async () => {
+			const id = newPost( 'Sealed before', [ '--post_content=Body' ] );
+			wp( 'axle-agent-approvals', 'add-rule', `POST /wp/v2/posts/${ id }`, 'require_approval' );
+			const bot = await agent( 'sealed-bot' );
+			try {
+				const held = await bot.call( 'POST', `/wp/v2/posts/${ id }`, { title: 'Sealed after secret-value-123' } );
+				expect( held.status ).toBe( 202 );
+				const requestId = held.body.data.request_id;
+
+				const stored = one( `SELECT input FROM wp_axle_agent_approvals_requests WHERE id = ${ requestId }` );
+				expect( stored.startsWith( 'aa1:' ) ).toBe( true );
+				expect( stored ).not.toContain( 'secret-value-123' );
+
+				wp( 'axle-agent-approvals', 'approve', String( requestId ) );
+				expect( post( id, 'post_title' ) ).toBe( 'Sealed after secret-value-123' );
+				expect( one( `SELECT input FROM wp_axle_agent_approvals_requests WHERE id = ${ requestId }` ).startsWith( 'aa1:' ) ).toBe( false );
+			} finally {
+				await bot.context.dispose();
+			}
+		} );
+	} );
+
+	test.describe( 'clean-up', () => {
+		test( 'the hourly clean-up deletes every old log row, not only the first 1000', async () => {
+			wpEval( `global $wpdb;
+				$t = $wpdb->prefix . "axle_agent_approvals_log";
+				for ( $n = 0; $n < 25; $n++ ) {
+					$values = array();
+					for ( $i = 0; $i < 100; $i++ ) {
+						$values[] = "('2020-01-01 00:00:00', 'purge-test', 'allowed')";
+					}
+					$wpdb->query( "INSERT INTO $t (created, identity, decision) VALUES " . implode( ',', $values ) );
+				}` );
+			expect( Number( one( "SELECT COUNT(*) FROM wp_axle_agent_approvals_log WHERE identity = 'purge-test'" ) ) ).toBeGreaterThan( 1000 );
+			wp( 'cron', 'event', 'run', 'axle_agent_approvals_cleanup' );
+			expect( Number( one( "SELECT COUNT(*) FROM wp_axle_agent_approvals_log WHERE identity = 'purge-test'" ) ) ).toBe( 0 );
+		} );
+	} );
+
+	test.describe( 'held uploads', () => {
+		test( 'a held call with a file upload is refused with a clear message', async () => {
+			wp( 'axle-agent-approvals', 'add-rule', 'POST /wp/v2/media', 'require_approval' );
+			const bot = await agent( 'upload-bot' );
+			try {
+				const response = await bot.context.post( '/wp-json/wp/v2/media', {
+					headers: { 'Content-Disposition': 'attachment; filename="a.txt"', 'Content-Type': 'text/plain' },
+					data: 'hello',
+				} );
+				expect( response.status() ).toBe( 422 );
+				expect( ( await response.json() ).code ).toBe( 'axle_agent_approvals_upload_not_held' );
+				expect( Number( one( `SELECT COUNT(*) FROM wp_axle_agent_approvals_requests WHERE identity = '${ bot.identity }'` ) ) ).toBe( 0 );
+			} finally {
+				await bot.context.dispose();
+			}
 		} );
 	} );
 
