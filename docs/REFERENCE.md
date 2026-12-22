@@ -57,7 +57,7 @@ Rules are saved under **Tools > AI Agents > Policies** or with `wp axle-agent-ap
 
 ### Abilities and REST routes
 
-On WordPress 7.1 and later, abilities are checked in the `wp_pre_execute_ability` filter, before they run. Held calls are only queued when the ability's own input and permission checks would pass, so nothing waits that could never run. On 6.9 and 7.0, which have no such filter, a wrapper around each ability's execute callback checks it, after core's checks. `WP_Filter_Sentinel`, which arrived with the filter, tells the two apart.
+On WordPress 7.1 and later, abilities are checked in the `wp_pre_execute_ability` filter, before they run. Held calls are only queued when the ability's own input and permission checks would pass, so nothing waits that could never run. On 6.9 and 7.0, which have no such filter, a wrapper around each ability's execute callback checks it, after core's checks. `WP_Filter_Sentinel`, which arrived with the filter, tells the two apart. A REST call is held the same way only when the route's own permission check would let the agent make it: otherwise it is not queued, nobody is emailed, and the agent gets the route's own 401 or 403. A route that does not exist is not held either.
 
 REST requests outside the Abilities API are checked in `rest_pre_dispatch`. The Abilities API, the MCP adapter and `/batch/v1` are left to the ability check and to each request inside the batch.
 
@@ -86,6 +86,8 @@ A site is never left without an approver. If something takes `axle_agent_approva
 - A request nobody decides **expires** after a day.
 
 Once a request is decided, its input is stored with secrets removed.
+
+A call that carries a file (a multipart upload, or a raw body with a `Content-Disposition` header, as `POST /wp/v2/media` takes it) is never held: a file cannot wait in the queue. When a rule would hold it, the agent gets a 422 with `axle_agent_approvals_upload_not_held`, nothing is changed, and the call is logged as refused. Add a rule that allows the agent to upload, or upload it in wp-admin.
 
 Requests are decided only on the Requests tab, in the editor panel (both wp-admin, with the login cookie and a nonce) and with WP-CLI. There is no ability or REST route for it, and the editor panel's actions also refuse any caller signed in with an application password or coming through MCP, so an agent cannot approve its own request, or another agent's.
 
@@ -165,7 +167,7 @@ While an agent call runs, every post it changes is recorded against the call:
 - posts it creates are recorded
 - posts it deletes permanently are recorded as not reversible
 
-**Roll back session** first shows the plan, then restores each edited post to the revision saved before the agent's first change in the session, with its old status, and moves posts the agent created to the trash. Anything else the session wrote is listed as "not reversible here", with a link to Activity Log with Undo when it is active. Rolled back calls are marked, so a second rollback does nothing.
+**Roll back session** first shows the plan, then restores each edited post to the revision saved before the agent's first change in the session, with its old status, and moves posts the agent created to the trash. Anything else the session wrote is listed as "not reversible here", with a link to Activity Log with Undo when it is active. A post a person saved after the agent did is flagged in the plan and left alone unless ticked ("Roll back anyway", or `--include-edited` in WP-CLI); ticking it keeps their version as a revision, and a session with such a post left over stays open. Rolled back calls are marked, so a second rollback does nothing.
 
 ## Agent changes in the editor
 
@@ -184,7 +186,7 @@ The index behind it is the `{prefix}axle_agent_approvals_posts` table, written w
 
 ### Waiting counts
 
-The toolbar item, the menu bubble, the tab title and the Requests tab count only the waiting requests the signed-in person may open and decide. An approver who cannot edit a draft does not count the request that touches it, and sees no title for it. The count is cached per person until a request changes, over the newest 500 waiting requests (`axle_agent_approvals_count_scan_limit`). WP-CLI, which has no signed-in person, shows the whole queue.
+The toolbar item, the menu bubble, the tab title and the Requests tab count only the waiting requests the signed-in person may open and decide. An approver who cannot edit a draft does not count the request that touches it, and sees no title for it. The count is cached per person until a request changes, over the newest 500 waiting requests (`axle_agent_approvals_count_scan_limit`). Only the columns the access check needs are read, a route's permission check runs once per request for the whole queue, and a site with no persistent object cache keeps the number in a short transient (`axle_agent_approvals_count_cache_ttl`). WP-CLI, which has no signed-in person, shows the whole queue.
 
 ### Revoked credentials
 
@@ -229,6 +231,7 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_preview_settings` | filter | `( string[] $options )`. Settings whose values a preview shows. Default the core settings of Settings > General, Writing and Reading |
 | `axle_agent_approvals_approval_caps` | filter | `( array[]\|null $caps, array $request )`. The capabilities an approver needs to decide a call, each a capability and its arguments. Null applies the strictest rule |
 | `axle_agent_approvals_hold_self_changes` | filter | `( bool $hold, array $call )`. Whether an agent's REST call that would deactivate, delete or update this plugin waits for a person. Default true. Never applies to people in wp-admin |
+| `axle_agent_approvals_count_cache_ttl` | filter | `( int $seconds )`. How long a person's waiting count is kept between page loads on a site with no persistent object cache. Default 60, 0 to 3600 |
 | `axle_agent_approvals_payload_limit` | filter | `( int $bytes, string $context )`. Most bytes stored per `input`, `result` (16384) or `dry_run` (65536). Bigger values become a marked preview |
 | `axle_agent_approvals_cleanup_budget` | filter | `( int $seconds )`. How long one clean-up may spend deleting old rows, 1000 at a time. Default 20, 1 to 300 |
 | `axle_agent_approvals_retention_days` | filter | `( int $days )`. Days log entries and decided requests are kept. Default 30 |
@@ -278,7 +281,7 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_change_undone` | action | `( int $post_id, int $log_id, int $user_id, string $action )`. One change was undone from the editor, WP-CLI or the ability. `$action` is `restored` or `trashed`; `$user_id` is 0 for WP-CLI |
 | `axle_agent_approvals_paused` | action | `( int $user_id )`. Agent writes were paused |
 | `axle_agent_approvals_resumed` | action | `( int $user_id )`. Agent writes were allowed again |
-| `axle_agent_approvals_session_rolled_back` | action | `( string $scope, array $result, array $plan )`. A session (or an agent's calls since a time) was rolled back. `$result`: `restored`, `trashed`, `failed`, `skipped` |
+| `axle_agent_approvals_session_rolled_back` | action | `( string $scope, array $result, array $plan )`. A session (or an agent's calls since a time) was rolled back. `$result`: `restored`, `trashed`, `failed`, `skipped`, `denied`, `edited` (left alone because a person saved the post since) |
 | `axle_agent_approvals_settings_saved` | action | `( array $settings, array $old )`. The settings changed |
 | `axle_agent_approvals_rules_saved` | action | `( array[] $rules, array[] $old )`. The saved rules changed |
 | `axle_agent_approvals_cleaned_up` | action | `( array $result )`. After the hourly clean-up: `expired`, `log`, `requests` |
@@ -337,7 +340,7 @@ wp axle-agent-approvals approve <id>                      # runs it as the agent
 wp axle-agent-approvals reject <id> [--reason=<reason>]
 wp axle-agent-approvals log [--identity=<agent>] [--status=allowed|denied|held|executed|failed|refused] [--session=<session>] [--limit=<n>] [--format=<format>]
 wp axle-agent-approvals sessions [--identity=<agent>] [--format=<format>]
-wp axle-agent-approvals rollback <agent> [--since=<when>] [--session=<session>] [--dry-run] [--yes]
+wp axle-agent-approvals rollback <agent> [--since=<when>] [--session=<session>] [--include-edited] [--dry-run] [--yes]
 wp axle-agent-approvals post-changes <post_id> [--format=json|yaml]   # the latest agent change to one post
 wp axle-agent-approvals undo-change <post_id> [--force] [--yes]       # undo it for this post only
 wp axle-agent-approvals pause
