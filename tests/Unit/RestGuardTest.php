@@ -8,6 +8,7 @@
 namespace AryanX\Axle\AgentApprovals\Tests\Unit;
 
 use AryanX\Axle\AgentApprovals\Guards\RestGuard;
+use AryanX\Axle\AgentApprovals\Settings;
 use Brain\Monkey\Filters;
 use Mockery;
 
@@ -176,6 +177,105 @@ final class RestGuardTest extends AgentTestCase {
 		$this->assertSame( 'DELETE', $queued['method'] );
 		$this->assertSame( '{"query":{"force":"true"},"body":[]}', $queued['input'] );
 		$this->assertStringContainsString( 'Deletes the plugin \\"Hello Dolly\\"', $queued['dry_run'] );
+	}
+
+	/**
+	 * A REST request double that carries a file. A plain class, because the guard
+	 * checks that the methods exist before calling them.
+	 *
+	 * @param string $disposition Content-Disposition header, if any.
+	 * @param array  $files       Multipart files, if any.
+	 * @return object
+	 */
+	private function upload( string $disposition, array $files = array() ) {
+		return new class( $disposition, $files ) {
+			/** @var string */
+			private $disposition;
+			/** @var array */
+			private $files;
+
+			public function __construct( string $disposition, array $files ) {
+				$this->disposition = $disposition;
+				$this->files       = $files;
+			}
+
+			public function get_route() {
+				return '/wp/v2/media';
+			}
+
+			public function get_method() {
+				return 'POST';
+			}
+
+			public function get_query_params() {
+				return array();
+			}
+
+			public function get_json_params() {
+				return array();
+			}
+
+			public function get_body_params() {
+				return array();
+			}
+
+			public function get_file_params() {
+				return $this->files;
+			}
+
+			public function get_header( $name ) {
+				return 'content_disposition' === $name ? $this->disposition : '';
+			}
+		};
+	}
+
+	public function test_a_held_upload_is_refused_with_a_clear_message_instead_of_queued(): void {
+		$this->as_app_password();
+		$this->options[ Settings::RULES_OPTION ] = array(
+			array(
+				'scope'   => 'default',
+				'pattern' => 'POST /wp/v2/media',
+				'action'  => 'require_approval',
+			),
+		);
+
+		$result = $this->guard->guard( null, null, $this->upload( 'attachment; filename="a.png"' ) );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'axle_agent_approvals_upload_not_held', $result->get_error_code() );
+		$this->assertSame( array(), $this->wpdb->rows( 'requests' ) );
+		$this->assertSame( 'refused', $this->wpdb->rows( 'log' )[0]['decision'] );
+	}
+
+	public function test_a_multipart_upload_is_refused_the_same_way(): void {
+		$this->as_app_password();
+		$this->options[ Settings::RULES_OPTION ] = array(
+			array(
+				'scope'   => 'default',
+				'pattern' => 'POST /wp/v2/media',
+				'action'  => 'require_approval',
+			),
+		);
+
+		$result = $this->guard->guard( null, null, $this->upload( '', array( 'file' => array( 'name' => 'a.png' ) ) ) );
+
+		$this->assertSame( 'axle_agent_approvals_upload_not_held', $result->get_error_code() );
+	}
+
+	public function test_an_allowed_upload_still_runs(): void {
+		$this->as_app_password();
+		$this->options[ Settings::RULES_OPTION ] = array(
+			array(
+				'scope'   => 'default',
+				'pattern' => 'POST /wp/v2/media',
+				'action'  => 'allow',
+			),
+		);
+
+		$result = $this->guard->guard( null, null, $this->upload( 'attachment; filename="a.png"' ) );
+
+		$this->assertNull( $result );
+		$this->assertSame( array(), $this->wpdb->rows( 'requests' ) );
 	}
 
 	public function test_an_allowed_agent_write_is_logged_after_its_handler(): void {

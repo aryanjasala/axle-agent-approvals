@@ -299,6 +299,84 @@ final class Context implements Service {
 	}
 
 	/**
+	 * Whether the innermost open call already recorded a change with this reference.
+	 *
+	 * @param string $ref Reference, such as option:blogname.
+	 * @return bool
+	 */
+	public function has_change( string $ref ): bool {
+		return null !== $this->change_index( $ref );
+	}
+
+	/**
+	 * How many changes of these actions the innermost open call recorded.
+	 *
+	 * @param string[] $actions Actions.
+	 * @return int
+	 */
+	public function count_changes( array $actions ): int {
+		if ( ! $this->frames ) {
+			return 0;
+		}
+
+		$count = 0;
+		foreach ( $this->frames[ count( $this->frames ) - 1 ]['changes'] as $change ) {
+			if ( in_array( $change['action'] ?? '', $actions, true ) ) {
+				++$count;
+			}
+		}
+
+		return $count;
+	}
+
+	/**
+	 * Sets one field of a change the innermost open call recorded.
+	 *
+	 * @param string $ref   Reference.
+	 * @param string $field Field.
+	 * @param mixed  $value Value.
+	 */
+	public function set_change_field( string $ref, string $field, $value ): void {
+		$index = $this->change_index( $ref );
+		if ( null !== $index ) {
+			$this->frames[ count( $this->frames ) - 1 ]['changes'][ $index ][ $field ] = $value;
+		}
+	}
+
+	/**
+	 * One field of a change the innermost open call recorded.
+	 *
+	 * @param string $ref   Reference.
+	 * @param string $field Field.
+	 * @return mixed Null when there is no such change or field.
+	 */
+	public function change_field( string $ref, string $field ) {
+		$index = $this->change_index( $ref );
+
+		return null === $index ? null : ( $this->frames[ count( $this->frames ) - 1 ]['changes'][ $index ][ $field ] ?? null );
+	}
+
+	/**
+	 * Where a change with this reference sits in the innermost open call.
+	 *
+	 * @param string $ref Reference.
+	 * @return int|null
+	 */
+	private function change_index( string $ref ): ?int {
+		if ( ! $this->frames ) {
+			return null;
+		}
+
+		foreach ( $this->frames[ count( $this->frames ) - 1 ]['changes'] as $index => $change ) {
+			if ( ( $change['ref'] ?? '' ) === $ref ) {
+				return (int) $index;
+			}
+		}
+
+		return null;
+	}
+
+	/**
 	 * Remembers that the 7.1 filter let an ability call through.
 	 *
 	 * @param string $name     Ability name.

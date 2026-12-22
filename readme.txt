@@ -54,7 +54,7 @@ It governs agents: it only holds, refuses and records what they do. It adds no a
 **Audit log and rollback:**
 
 * Every agent call: who, what, the input (with passwords, tokens and keys removed), the outcome and how long it took. Calls another plugin refused, such as Axle Read-Only Mode during a freeze, are in the log too.
-* Calls are grouped into sessions. **Roll back session** restores each post the agent edited to the revision saved before its first change and moves posts it created to the trash, after showing you the plan. Other changes are listed as not reversible here.
+* Calls are grouped into sessions. **Roll back session** restores each post the agent edited to the revision saved before its first change and moves posts it created to the trash, after showing you the plan. It also puts back the settings, custom fields and term lists the agent changed, listing each old value first, and **Put the agent's version back** undoes that step. Other changes are listed as not reversible here.
 
 **Agent changes, in the editor:**
 
@@ -108,14 +108,15 @@ Approval emails are not sent to an external service by this plugin. They go to y
 
 = Privacy =
 
-The log and the queue hold user IDs, IP addresses and what agents sent. Inputs are stored with secret-looking keys and credential-looking values (tokens, API keys, passwords, also inside JSON text) removed, except for a held call, which keeps its full input until it is decided so it can run as sent. That full input is never shown, emailed or sent to the webhook. Previews of settings changes show values only for the core settings of Settings > General, Writing and Reading; other settings, such as a plugin's API key, are only said to change. When someone undoes an agent change, their user ID is kept with that change. The plugin takes part in Tools > Export Personal Data and Tools > Erase Personal Data (which keeps a record that calls happened, without the user, IP address or input, and removes a person from the changes they undid), adds suggested text to Settings > Privacy, and deletes log entries after 30 days.
+The log and the queue hold user IDs, IP addresses and what agents sent. Inputs are stored with secret-looking keys and credential-looking values (tokens, API keys, passwords, also inside JSON text) removed, except for a held call, which keeps its full input until it is decided so it can run as sent. That full input is sealed in the database with a key made from your site's salts, so a copy of the database without wp-config.php does not carry it in the clear, and it is never shown, emailed or sent to the webhook. Previews of settings changes show values only for the core settings of Settings > General, Writing and Reading; other settings, such as a plugin's API key, are only said to change. When someone undoes an agent change, their user ID is kept with that change. The plugin takes part in Tools > Export Personal Data and Tools > Erase Personal Data (which keeps a record that calls happened, without the user, IP address or input, and removes a person from the changes they undid), adds suggested text to Settings > Privacy, and deletes log entries after 30 days.
 
 = WP-CLI =
 
-* `wp axle-agent-approvals pending`, `show <id>`, `approve <id>` and `reject <id> --reason=<reason>` work the approval queue.
+* `wp axle-agent-approvals pending`, `show <id>`, `approve <id> [--only=<keys>]` and `reject <id> --reason=<reason>` work the approval queue. `--only` approves part of a request.
 * `wp axle-agent-approvals log [--identity=<agent>] [--status=<status>]` lists agent calls.
 * `wp axle-agent-approvals pause` and `resume` stop and restart agent writes.
 * `wp axle-agent-approvals rollback <agent> [--since=<when>] [--dry-run]` rolls back what an agent changed.
+* `wp axle-agent-approvals rollback-undo <session>` puts the agent's version of rolled back settings, custom fields and term lists back.
 * `wp axle-agent-approvals post-changes <post_id>` shows the latest agent change to a post, and `undo-change <post_id> [--force]` undoes it for that post only.
 * `wp axle-agent-approvals simulate --policy=<file> --days=<n>` tries a draft policy on past calls. `evidence <session>` prints signed session evidence to standard output (redirect it to save it), and `verify-evidence <file>` checks it.
 * `wp axle-agent-approvals presets` lists the presets for application passwords, and `apply-preset <uuid> <preset>` adds one to a password.
@@ -131,13 +132,17 @@ Every default, limit, list and message has a filter, and every decision fires an
 
 An error with the code `axle_agent_approvals_pending`, HTTP status 202, the request ID and a message that a person will review it and that it should not send the call again. Over MCP, where only the message gets through, the message has the request ID in it. If a person approves it, the call runs then.
 
+= Can I approve only some of the fields? =
+
+Yes, when the preview lists the fields one by one, as it does for posts, terms, users, settings and plugins. Untick the fields to leave out. The call runs with the rest, the request records what was left out, and nothing runs if the call would no longer be valid without them. In WP-CLI, use `approve <id> --only=title,excerpt`.
+
 = Does approving run the call as me? =
 
 No. It runs as the user the agent signed in as, so that user's permissions still apply. The current user is switched for the call and switched back after.
 
 = What can a session rollback undo? =
 
-Posts, pages and other post types: edits go back to the revision saved just before the agent's first change in the session, with the old status, and posts the agent created go to the trash. Options, terms, users and anything deleted permanently are listed as not reversible here. With Activity Log with Undo active, the screen links to it for those.
+Posts, pages and other post types: edits go back to the revision saved just before the agent's first change in the session, with the old status, and posts the agent created go to the trash. A post a person saved after the agent did is flagged and left alone unless you tick it. Settings, custom fields and term lists the agent changed are put back too, and the plan lists each old value first. Users, menus, plugins and anything deleted permanently are listed as not reversible here. With Activity Log with Undo active, the screen links to it for those.
 
 = What counts as an agent call? =
 
@@ -158,6 +163,10 @@ Approving it is refused and the request ends, since the call would run as that u
 = Can I limit one application password to one job? =
 
 Yes. When you create an application password on your profile, **What may this agent do?** offers a preset: reader, content editor or shop only. It adds rules for that password only, shown under Tools > AI Agents > Policies, and removes them when the password is revoked. Presets only refuse or hold, they never allow. Scripts can send the same choice as the `axle_agent_approvals_preset` parameter when they create a password through the REST API.
+
+= Can a call that uploads a file be held? =
+
+No. A file cannot wait in the queue and run later, so a held upload is refused with a clear message and nothing is changed. A person can upload it in wp-admin, or you can add a rule that allows the agent to upload.
 
 = Does it slow down people using wp-admin? =
 
