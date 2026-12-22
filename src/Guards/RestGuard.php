@@ -9,6 +9,7 @@ namespace AryanX\Axle\AgentApprovals\Guards;
 
 use AryanX\Axle\AgentApprovals\Classifier;
 use AryanX\Axle\AgentApprovals\Gate;
+use AryanX\Axle\AgentApprovals\Review;
 use AryanX\Axle\AgentApprovals\Service;
 use AryanX\Axle\AgentApprovals\Settings;
 
@@ -129,7 +130,13 @@ final class RestGuard implements Service {
 			}
 		}
 
-		$frame = $this->gate->enter( $call, null, $outcome ? $outcome['identity'] : null, $outcome ? $outcome['decision'] : null );
+		
+		// A call the route would refuse anyway is not queued: it carries on to the route's own 401 or 403.
+		$precheck = static function () use ( $server, $request, $route, $method ): bool {
+			return self::permitted( $server, $request, $route, $method );
+		};
+
+		$frame = $this->gate->enter( $call, $precheck, $outcome ? $outcome['identity'] : null, $outcome ? $outcome['decision'] : null );
 		if ( is_wp_error( $frame ) ) {
 			return $frame;
 		}
@@ -153,6 +160,55 @@ final class RestGuard implements Service {
 		}
 
 		return is_object( $request ) && method_exists( $request, 'get_header' ) && '' !== trim( (string) $request->get_header( 'content_disposition' ) );
+	}
+
+	/**
+	 * Whether the route's own permission check would let this agent make the call,
+	 * so nothing is queued that could never run.
+	 *
+	 * Returns true when it cannot tell (no server, or a route with no permission
+	 * callback) and for any answer but a plain refusal (false, or a 401 or 403
+	 * error), so a doubt is held and never let through. False for a route that
+	 * does not exist, which only answers 404.
+	 *
+	 * @param mixed            $server  REST server.
+	 * @param \WP_REST_Request $request Request.
+	 * @param string           $route   Route.
+	 * @param string           $method  HTTP method.
+	 * @return bool
+	 */
+	public static function permitted( $server, $request, string $route, string $method ): bool {
+		if ( ! is_object( $server ) || ! method_exists( $server, 'get_routes' ) ) {
+			return true;
+		}
+
+		$found = Review::route_handler( $server, $route, $method );
+		if ( ! $found ) {
+			return false;
+		}
+
+		$handler = $found['handler'];
+		if ( empty( $handler['permission_callback'] ) || ! is_callable( $handler['permission_callback'] ) ) {
+			return true;
+		}
+
+		// A copy, so checking leaves the real request as it arrived.
+		$check = clone $request;
+		$check->set_url_params( array_filter( $found['matches'], 'is_string', ARRAY_FILTER_USE_KEY ) );
+		$check->set_attributes( $handler );
+
+		// WordPress sanitizes the arguments before it asks the route; some checks read the cleaned value.
+		$check->sanitize_params();
+
+		$answer = call_user_func( $handler['permission_callback'], $check );
+
+		if ( is_wp_error( $answer ) ) {
+			$data = $answer->get_error_data();
+			// Only a plain refusal is skipped. Anything else, such as a missing item, is held: a person can still look at it.
+			return ! ( is_array( $data ) && in_array( (int) ( $data['status'] ?? 0 ), array( 401, 403 ), true ) );
+		}
+
+		return false !== $answer;
 	}
 
 	/**
