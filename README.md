@@ -38,6 +38,7 @@ It governs agents and adds no way in: no abilities and no REST routes of its own
 - Dry-run preview: each field before and after, for posts, pages, terms, users, settings and plugins. Abilities add their own through a filter, and the rest show what the ability says it does
 - **Approve and run** as the user the agent signed in as, or **reject** with a reason the agent sees. Unanswered requests expire after a day. An agent can never approve or reject a request, and a REST call that would switch Axle Agent Approvals off always waits for a person
 - Policies per agent, user, role or for every agent, with `*` patterns on abilities and REST routes: allow, deny or hold for approval
+- Abilities that do not say whether they read or change data, which most third-party abilities do not, wait for approval by default, with their own row under "When no rule matches"
 - Rate limit per agent with a `Retry-After` header, and a **Pause** button that refuses every agent write while reads keep working
 - Audit log of every call with the input (secrets removed), outcome and timing, grouped into sessions. Calls another plugin refused, such as Axle Read-Only Mode during a freeze, are in it too
 - Roll back a session: edited posts go back to the revision saved before the agent touched them, created posts go to the trash, after a preview

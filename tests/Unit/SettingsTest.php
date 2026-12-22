@@ -30,6 +30,7 @@ final class SettingsTest extends AgentTestCase {
 				'readonly'    => 'allow',
 				'write'       => 'allow',
 				'destructive' => 'require_approval',
+				'unknown'     => 'require_approval',
 			),
 			$all['defaults']
 		);
