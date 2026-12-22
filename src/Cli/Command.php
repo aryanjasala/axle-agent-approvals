@@ -402,6 +402,9 @@ final class Command {
 	 * [--session=<session>]
 	 * : Roll back this session instead.
 	 *
+	 * [--include-edited]
+	 * : Also roll back posts a person saved after the agent did. Without it they are left alone, and the session stays open.
+	 *
 	 * [--dry-run]
 	 * : Only show what would happen.
 	 *
@@ -430,13 +433,17 @@ final class Command {
 			\WP_CLI::error( sprintf( 'This reads more than %d calls, so only part of it would be rolled back. Narrow it with --since, or raise the axle_agent_approvals_rollback_limit filter.', Log::rollback_limit() ) );
 		}
 
-		$plan  = $this->rollback->plan( $rows );
-		$items = array();
+		$plan    = $this->rollback->plan( $rows );
+		$include = array();
+		$items   = array();
 		foreach ( $plan['posts'] as $item ) {
+			if ( ! empty( $item['edited'] ) && ! empty( $assoc_args['include-edited'] ) ) {
+				$include[] = (int) $item['post_id'];
+			}
 			$items[] = array(
 				'post_id' => $item['post_id'],
 				'title'   => $item['title'],
-				'action'  => $item['possible'] ? $item['action'] : 'skip',
+				'action'  => $item['possible'] && ( empty( $item['edited'] ) || in_array( (int) $item['post_id'], $include, true ) ) ? $item['action'] : 'skip',
 				'note'    => $item['note'],
 			);
 		}
@@ -461,8 +468,8 @@ final class Command {
 		}
 
 		\WP_CLI::confirm( 'Roll back these changes?', $assoc_args );
-		$result = $this->rollback->run( $plan, $scope );
-		\WP_CLI::success( sprintf( 'Restored %d, moved to the trash %d, failed %d, skipped %d.', $result['restored'], $result['trashed'], $result['failed'], $result['skipped'] ) );
+		$result = $this->rollback->run( $plan, $scope, $include );
+		\WP_CLI::success( sprintf( 'Restored %d, moved to the trash %d, failed %d, skipped %d, left alone because a person saved them since %d.', $result['restored'], $result['trashed'], $result['failed'], $result['skipped'], $result['edited'] ) );
 	}
 
 	/**

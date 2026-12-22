@@ -508,7 +508,7 @@ final class Log {
 	}
 
 	/**
-	 * Deletes rows older than the retention period, at most 1000 per run.
+	 * Deletes rows older than the retention period, 1000 at a time until none are left or the time budget ends.
 	 *
 	 * @param int $days Days to keep.
 	 * @return int Rows deleted.
@@ -516,8 +516,12 @@ final class Log {
 	public function purge( int $days ): int {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Batched clean-up of the plugin's own table.
-		$deleted = (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE created < %s ORDER BY id ASC LIMIT 1000', Schema::log_table(), gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS ) ) );
+		$deleted = Cleanup::batches(
+			function () use ( $wpdb, $days ): int {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Batched clean-up of the plugin's own table.
+				return (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE created < %s ORDER BY id ASC LIMIT %d', Schema::log_table(), gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS ), Cleanup::BATCH ) );
+			}
+		);
 		if ( $deleted ) {
 			wp_cache_delete( 'identities', self::CACHE_GROUP );
 		}

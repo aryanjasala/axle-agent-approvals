@@ -534,8 +534,10 @@ final class Page implements Service {
 			$this->back( self::url( 'sessions', array( 'axle_agent_approvals_session' => $session ) ), 'error', __( 'This session is too long to roll back from this screen. Nothing was changed.', 'axle-agent-approvals' ) );
 		}
 
-		$plan   = $this->rollback->plan( $rows );
-		$result = $this->rollback->run( $plan, $session );
+		// Post IDs ticked as "roll back anyway"; each is a number.
+		$include = isset( $_POST['axle_agent_approvals_include'] ) ? array_map( 'absint', (array) wp_unslash( $_POST['axle_agent_approvals_include'] ) ) : array();
+		$plan    = $this->rollback->plan( $rows );
+		$result  = $this->rollback->run( $plan, $session, $include );
 
 		$detail = sprintf(
 			/* translators: 1: posts restored, 2: posts trashed, 3: failures. */
@@ -549,6 +551,14 @@ final class Page implements Service {
 				/* translators: %d: number of posts. */
 				_n( '%d post was left alone because you are not allowed to change it.', '%d posts were left alone because you are not allowed to change them.', $result['denied'], 'axle-agent-approvals' ),
 				$result['denied']
+			);
+		}
+
+		if ( $result['edited'] ) {
+			$detail .= ' ' . sprintf(
+				/* translators: %d: number of posts. */
+				_n( '%d post was left alone because a person saved it after the agent did.', '%d posts were left alone because a person saved them after the agent did.', $result['edited'], 'axle-agent-approvals' ),
+				$result['edited']
 			);
 		}
 
