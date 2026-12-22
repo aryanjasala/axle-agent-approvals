@@ -15,6 +15,7 @@ use AryanX\Axle\AgentApprovals\Evidence;
 use AryanX\Axle\AgentApprovals\Log;
 use AryanX\Axle\AgentApprovals\Notifier;
 use AryanX\Axle\AgentApprovals\Preferences;
+use AryanX\Axle\AgentApprovals\Presets;
 use AryanX\Axle\AgentApprovals\Rehearsal;
 use AryanX\Axle\AgentApprovals\Requests;
 use AryanX\Axle\AgentApprovals\Rollback;
@@ -296,10 +297,15 @@ final class Command {
 	 * <id>
 	 * : Request ID.
 	 *
-	 * @param array $args Positional arguments.
+	 * [--only=<keys>]
+	 * : Approve in part: the input keys to allow, separated by commas, such as title,excerpt. The other fields the request shows are left out of the call. The keys are in the preview's "key" column of `wp axle-agent-approvals get`.
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Options.
 	 */
-	public function approve( $args ): void {
-		$result = $this->approvals->approve( (int) $args[0], get_current_user_id() );
+	public function approve( $args, $assoc_args = array() ): void {
+		$only   = isset( $assoc_args['only'] ) ? array_values( array_filter( array_map( 'trim', explode( ',', (string) $assoc_args['only'] ) ) ) ) : null;
+		$result = $this->approvals->approve( (int) $args[0], get_current_user_id(), $only );
 		if ( is_wp_error( $result ) ) {
 			\WP_CLI::error( $result->get_error_message() );
 		}
@@ -309,7 +315,7 @@ final class Command {
 			return;
 		}
 
-		\WP_CLI::success( sprintf( 'Request %d was approved and ran.', (int) $result['id'] ) );
+		\WP_CLI::success( sprintf( 'Request %d was approved and ran%s.', (int) $result['id'], null !== $only && '' !== (string) $result['reason'] ? ' (' . lcfirst( rtrim( (string) $result['reason'], '.' ) ) . ')' : '' ) );
 	}
 
 	/**
@@ -439,6 +445,9 @@ final class Command {
 	 * [--session=<session>]
 	 * : Roll back this session instead.
 	 *
+	 * [--include-edited]
+	 * : Also roll back posts a person saved after the agent did. Without it they are left alone, and the session stays open.
+	 *
 	 * [--dry-run]
 	 * : Only show what would happen.
 	 *
@@ -463,13 +472,32 @@ final class Command {
 			$rows  = $since ? $this->log->identity_rows( $identity, (int) $since ) : array();
 		}
 
-		$plan  = $this->rollback->plan( $rows );
-		$items = array();
+		if ( $this->log->was_truncated() ) {
+			\WP_CLI::error( sprintf( 'This reads more than %d calls, so only part of it would be rolled back. Narrow it with --since, or raise the axle_agent_approvals_rollback_limit filter.', Log::rollback_limit() ) );
+		}
+
+		$plan    = $this->rollback->plan( $rows );
+		$include = array();
+		$items   = array();
 		foreach ( $plan['posts'] as $item ) {
+			if ( ! empty( $item['edited'] ) && ! empty( $assoc_args['include-edited'] ) ) {
+				$include[] = (string) $item['post_id'];
+			}
 			$items[] = array(
 				'post_id' => $item['post_id'],
 				'title'   => $item['title'],
-				'action'  => $item['possible'] ? $item['action'] : 'skip',
+				'action'  => $item['possible'] && ( empty( $item['edited'] ) || in_array( (string) $item['post_id'], $include, true ) ) ? $item['action'] : 'skip',
+				'note'    => $item['note'],
+			);
+		}
+		foreach ( $plan['data'] as $item ) {
+			if ( ! empty( $item['edited'] ) && ! empty( $assoc_args['include-edited'] ) ) {
+				$include[] = (string) $item['id'];
+			}
+			$items[] = array(
+				'post_id' => '',
+				'title'   => $item['label'],
+				'action'  => $item['possible'] && ( empty( $item['edited'] ) || in_array( (string) $item['id'], $include, true ) ) ? 'restore' : 'skip',
 				'note'    => $item['note'],
 			);
 		}
@@ -494,8 +522,42 @@ final class Command {
 		}
 
 		\WP_CLI::confirm( 'Roll back these changes?', $assoc_args );
-		$result = $this->rollback->run( $plan, $scope );
-		\WP_CLI::success( sprintf( 'Restored %d, moved to the trash %d, failed %d, skipped %d.', $result['restored'], $result['trashed'], $result['failed'], $result['skipped'] ) );
+		$result = $this->rollback->run( $plan, $scope, $include );
+		\WP_CLI::success( sprintf( 'Restored %d, moved to the trash %d, failed %d, skipped %d, left alone because a person saved them since %d, settings, custom fields and term lists put back %d.', $result['restored'], $result['trashed'], $result['failed'], $result['skipped'], $result['edited'], $result['values'] ) );
+	}
+
+	/**
+	 * Puts back what the last rollback of a session replaced in settings, custom
+	 * fields and term lists, which is the agent's version. Posts are not part of
+	 * this: their earlier versions are in the revisions.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <session>
+	 * : The session key, or the identity the rollback used.
+	 *
+	 * [--yes]
+	 * : Do not ask for confirmation.
+	 *
+	 * @subcommand rollback-undo
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Options.
+	 */
+	public function rollback_undo( $args, $assoc_args ): void {
+		$scope = (string) $args[0];
+		$count = Rollback::redo_count( $scope );
+		if ( ! $count ) {
+			\WP_CLI::error( 'There is nothing to put back for this session.' );
+		}
+
+		\WP_CLI::confirm( sprintf( 'Put back the agent\'s version of %d settings, custom fields and term lists?', $count ), $assoc_args );
+		$result = $this->rollback->redo( $scope );
+		if ( is_wp_error( $result ) ) {
+			\WP_CLI::error( $result->get_error_message() );
+		}
+
+		\WP_CLI::success( sprintf( 'Put back %d, failed %d, left alone %d.', $result['restored'], $result['failed'], $result['denied'] ) );
 	}
 
 	/**
@@ -824,6 +886,63 @@ final class Command {
 	 */
 	public function rules( $args, $assoc_args ): void {
 		self::format( $assoc_args, $this->settings->all_rules(), array( 'id', 'scope', 'subject', 'pattern', 'action' ) );
+	}
+
+	/**
+	 * Lists the presets that scope an application password to a purpose.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--format=<format>]
+	 * : Output format.
+	 * ---
+	 * default: table
+	 * options:
+	 *   - table
+	 *   - csv
+	 *   - json
+	 *   - yaml
+	 *   - count
+	 * ---
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Options.
+	 */
+	public function presets( $args, $assoc_args ): void {
+		$rows = array();
+		foreach ( Presets::all() as $key => $preset ) {
+			$rows[] = array(
+				'preset' => $key,
+				'label'  => $preset['label'],
+				'rules'  => count( $preset['rules'] ),
+			);
+		}
+
+		self::format( $assoc_args, $rows, array( 'preset', 'label', 'rules' ) );
+	}
+
+	/**
+	 * Saves a preset's rules for an application password.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <uuid>
+	 * : The application password UUID, from the profile screen or `wp user application-password list`.
+	 *
+	 * <preset>
+	 * : A preset key, from `wp axle-agent-approvals presets`.
+	 *
+	 * @subcommand apply-preset
+	 *
+	 * @param array $args Positional arguments.
+	 */
+	public function apply_preset( $args ): void {
+		$saved = ( new Presets( $this->settings ) )->apply( (string) $args[0], (string) $args[1] );
+		if ( is_wp_error( $saved ) ) {
+			\WP_CLI::error( $saved->get_error_message() );
+		}
+
+		\WP_CLI::success( sprintf( 'Saved %d rules for %s.', count( $saved ), (string) $args[0] ) );
 	}
 
 	/**

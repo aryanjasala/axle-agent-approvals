@@ -7,6 +7,7 @@
 
 namespace AryanX\Axle\AgentApprovals\Admin;
 
+use AryanX\Axle\AgentApprovals\Approvals;
 use AryanX\Axle\AgentApprovals\Log;
 use AryanX\Axle\AgentApprovals\Notifier;
 use AryanX\Axle\AgentApprovals\Rehearsal;
@@ -176,12 +177,15 @@ final class RequestsView {
 
 		$pending = Requests::PENDING === $status;
 		$may     = Review::can( $row );
+		$partial = array();
 		if ( ! $may ) {
 			echo '<div class="notice notice-warning inline axle-agent-approvals-no-access"><p>' . esc_html__( 'This call touches something you are not allowed to open, so its preview, input and result are hidden and you cannot decide it. Ask an administrator, or someone who can edit it.', 'axle-agent-approvals' ) . '</p></div>';
 		}
 		if ( $may ) {
 			echo '<div class="axle-card axle-agent-approvals-card axle-agent-approvals-preview"><h3 class="axle-card__title">' . esc_html( $pending ? __( 'What it would change', 'axle-agent-approvals' ) : __( 'What it was asked to change', 'axle-agent-approvals' ) ) . '</h3>';
-			$this->render_preview( $preview, $pending );
+			// Fields an approver may allow one by one: only on a request this person can decide.
+			$partial = $pending && current_user_can( Notifier::capability() ) ? Approvals::partial_fields( $row ) : array();
+			$this->render_preview( $preview, $pending, array_keys( $partial ) );
 			echo '</div>';
 
 			// Folded on phones and wherever the preview already says what changes; open when there is no preview to read instead.
@@ -228,7 +232,7 @@ final class RequestsView {
 		echo '</dl></div>';
 
 		if ( Requests::PENDING === $status && $may && current_user_can( Notifier::capability() ) ) {
-			$this->render_decision( $id );
+			$this->render_decision( $id, ! empty( $partial ) );
 		}
 
 		echo '</div></div>';
@@ -324,8 +328,9 @@ final class RequestsView {
 	 *
 	 * @param array $preview Stored preview.
 	 * @param bool  $pending Whether the request still waits for a decision.
+	 * @param array $allowable Input keys the approver may allow one by one.
 	 */
-	private function render_preview( array $preview, bool $pending = true ): void {
+	private function render_preview( array $preview, bool $pending = true, array $allowable = array() ): void {
 		if ( ! empty( $preview['_truncated'] ) ) {
 			echo '<p>' . esc_html__( 'The preview was too big to store.', 'axle-agent-approvals' ) . '</p>';
 			return;
@@ -345,14 +350,26 @@ final class RequestsView {
 			return;
 		}
 
+		if ( $allowable ) {
+			echo '<p class="description">' . esc_html__( 'Untick a field to leave it out. The call then runs with the fields that stay ticked, and the request records what was left out.', 'axle-agent-approvals' ) . '</p>';
+		}
+
 		// One block per field, each side labelled: reads the same on a phone as on a wide screen.
 		printf( '<div class="axle-agent-approvals-diff" role="group" aria-label="%s">', esc_attr__( 'Fields this call would change', 'axle-agent-approvals' ) );
 		foreach ( $changes as $change ) {
 			$before = (string) ( $change['before'] ?? '' );
 			$after  = (string) ( $change['after'] ?? '' );
+			printf( '<div class="axle-agent-approvals-field"><h4 class="axle-agent-approvals-field__name">%s</h4>', esc_html( (string) $change['field'] ) );
+			if ( ! empty( $change['key'] ) && in_array( (string) $change['key'], $allowable, true ) ) {
+				printf(
+					'<label class="axle-agent-approvals-allow"><input type="checkbox" name="axle_agent_approvals_allow[]" value="%1$s" form="axle-agent-approvals-approve-form" checked> %2$s<span class="screen-reader-text"> %3$s</span></label>',
+					esc_attr( (string) $change['key'] ),
+					esc_html__( 'Allow', 'axle-agent-approvals' ),
+					esc_html( (string) $change['field'] )
+				);
+			}
 			printf(
-				'<div class="axle-agent-approvals-field"><h4 class="axle-agent-approvals-field__name">%1$s</h4><div class="axle-diff axle-diff--labelled axle-agent-approvals-field__diff" dir="auto"><del data-label="%4$s">%2$s</del><ins data-label="%5$s">%3$s</ins></div></div>',
-				esc_html( (string) $change['field'] ),
+				'<div class="axle-diff axle-diff--labelled axle-agent-approvals-field__diff" dir="auto"><del data-label="%3$s">%1$s</del><ins data-label="%4$s">%2$s</ins></div></div>',
 				'' === $before ? '<em>' . esc_html__( 'empty', 'axle-agent-approvals' ) . '</em>' : esc_html( $before ),
 				'' === $after ? '<em>' . esc_html__( 'empty', 'axle-agent-approvals' ) . '</em>' : esc_html( $after ),
 				esc_attr__( 'Before', 'axle-agent-approvals' ),
@@ -365,16 +382,18 @@ final class RequestsView {
 	/**
 	 * Approve and Reject.
 	 *
-	 * @param int $id Request ID.
+	 * @param int  $id      Request ID.
+	 * @param bool $partial Whether the preview fields can be allowed one by one.
 	 */
-	private function render_decision( int $id ): void {
+	private function render_decision( int $id, bool $partial = false ): void {
 		echo '<div class="axle-card axle-agent-approvals-card axle-agent-approvals-decide"><h3 class="axle-card__title">' . esc_html__( 'Decide', 'axle-agent-approvals' ) . '</h3>';
 		echo '<p class="description">' . esc_html__( 'Approving runs the call now, as the user the agent signed in as.', 'axle-agent-approvals' ) . '</p>';
 
 		printf(
-			'<form method="post" action="%1$s"><input type="hidden" name="action" value="axle_agent_approvals_decide"><input type="hidden" name="axle_agent_approvals_request" value="%2$d"><input type="hidden" name="axle_agent_approvals_decision" value="approve">',
+			'<form method="post" id="axle-agent-approvals-approve-form" action="%1$s"><input type="hidden" name="action" value="axle_agent_approvals_decide"><input type="hidden" name="axle_agent_approvals_request" value="%2$d"><input type="hidden" name="axle_agent_approvals_decision" value="approve">%3$s',
 			esc_url( admin_url( 'admin-post.php' ) ),
-			(int) $id
+			(int) $id,
+			$partial ? '<input type="hidden" name="axle_agent_approvals_partial" value="1">' : ''
 		);
 		wp_nonce_field( 'axle_agent_approvals_decide_' . $id );
 		printf(

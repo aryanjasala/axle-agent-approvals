@@ -109,7 +109,8 @@ final class SessionsView {
 	 * @param string $session Session key.
 	 */
 	private function render_one( string $session ): void {
-		$rows = $this->log->session_rows( $session );
+		$rows      = $this->log->session_rows( $session );
+		$truncated = $this->log->was_truncated();
 
 		printf( '<p><a href="%1$s">%2$s %3$s</a></p>', esc_url( Page::url( 'sessions' ) ), esc_html( Display::back_arrow() ), esc_html__( 'All sessions', 'axle-agent-approvals' ) );
 		if ( ! $rows ) {
@@ -129,13 +130,23 @@ final class SessionsView {
 		echo '<div class="axle-agent-approvals-columns"><div class="axle-agent-approvals-main">';
 		echo '<div class="axle-card axle-card--danger axle-agent-approvals-card axle-agent-approvals-plan"><h3 class="axle-card__title">' . esc_html__( 'Roll back', 'axle-agent-approvals' ) . '</h3>';
 
-		if ( ! $plan['posts'] && ! $plan['other'] ) {
+		if ( $truncated ) {
+			echo '<p class="notice notice-warning inline"><span>' . esc_html(
+				sprintf(
+					/* translators: %s: number of calls. */
+					__( 'This session has more calls than one rollback reads (%s). Rolling back only some of them would leave the rest as they are, so the button is off. Use WP-CLI with --since to roll back in parts, or raise the limit with the axle_agent_approvals_rollback_limit filter.', 'axle-agent-approvals' ),
+					number_format_i18n( count( $rows ) )
+				)
+			) . '</span></p>';
+		}
+
+		if ( ! $plan['posts'] && ! $plan['data'] && ! $plan['other'] ) {
 			echo '<p>' . esc_html__( 'Nothing to roll back: this session only read, or was rolled back already.', 'axle-agent-approvals' ) . '</p>';
 		}
 
 		if ( $plan['posts'] ) {
 			printf( '<div class="axle-scroll" tabindex="0" role="region" aria-label="%s">', esc_attr__( 'Posts this session changed', 'axle-agent-approvals' ) );
-			echo '<table class="widefat axle-agent-approvals-plan-posts"><thead><tr><th scope="col">' . esc_html__( 'Post', 'axle-agent-approvals' ) . '</th><th scope="col">' . esc_html__( 'Rolling back', 'axle-agent-approvals' ) . '</th></tr></thead><tbody>';
+			echo '<table class="widefat axle-agent-approvals-plan-posts"><thead><tr><th scope="col">' . esc_html__( 'Post', 'axle-agent-approvals' ) . '</th><th scope="col">' . esc_html__( 'Rolling back', 'axle-agent-approvals' ) . '</th><th scope="col">' . esc_html__( 'Saved by a person since', 'axle-agent-approvals' ) . '</th></tr></thead><tbody>';
 			foreach ( $plan['posts'] as $item ) {
 				$link = get_edit_post_link( (int) $item['post_id'] );
 				printf( '<tr class="%1$s"><td>', esc_attr( $item['possible'] ? 'axle-agent-approvals-plan-ok' : 'axle-agent-approvals-plan-skip' ) );
@@ -144,7 +155,36 @@ final class SessionsView {
 				} else {
 					echo esc_html( (string) $item['title'] );
 				}
-				printf( '</td><td>%1$s</td></tr>', esc_html( (string) $item['note'] ) );
+				printf( '</td><td>%1$s</td><td>', esc_html( (string) $item['note'] ) );
+				if ( ! empty( $item['edited'] ) ) {
+					printf(
+						'<label><input type="checkbox" name="axle_agent_approvals_include[]" value="%1$d" form="axle-agent-approvals-rollback-form"> %2$s</label>',
+						(int) $item['post_id'],
+						esc_html__( 'Roll back anyway', 'axle-agent-approvals' )
+					);
+				} else {
+					echo '<span aria-hidden="true">&ndash;</span><span class="screen-reader-text">' . esc_html__( 'No', 'axle-agent-approvals' ) . '</span>';
+				}
+				echo '</td></tr>';
+			}
+			echo '</tbody></table></div>';
+		}
+
+		if ( $plan['data'] ) {
+			printf( '<div class="axle-scroll" tabindex="0" role="region" aria-label="%s">', esc_attr__( 'Settings, custom fields and terms this session changed', 'axle-agent-approvals' ) );
+			echo '<table class="widefat axle-agent-approvals-plan-data"><thead><tr><th scope="col">' . esc_html__( 'What', 'axle-agent-approvals' ) . '</th><th scope="col">' . esc_html__( 'Rolling back', 'axle-agent-approvals' ) . '</th><th scope="col">' . esc_html__( 'Changed since', 'axle-agent-approvals' ) . '</th></tr></thead><tbody>';
+			foreach ( $plan['data'] as $item ) {
+				printf( '<tr class="%1$s"><td>%2$s</td><td>%3$s</td><td>', esc_attr( $item['possible'] ? 'axle-agent-approvals-plan-ok' : 'axle-agent-approvals-plan-skip' ), esc_html( (string) $item['label'] ), esc_html( (string) $item['note'] ) );
+				if ( ! empty( $item['edited'] ) ) {
+					printf(
+						'<label><input type="checkbox" name="axle_agent_approvals_include[]" value="%1$s" form="axle-agent-approvals-rollback-form"> %2$s</label>',
+						esc_attr( (string) $item['id'] ),
+						esc_html__( 'Roll back anyway', 'axle-agent-approvals' )
+					);
+				} else {
+					echo '<span aria-hidden="true">&ndash;</span><span class="screen-reader-text">' . esc_html__( 'No', 'axle-agent-approvals' ) . '</span>';
+				}
+				echo '</td></tr>';
 			}
 			echo '</tbody></table></div>';
 		}
@@ -162,22 +202,43 @@ final class SessionsView {
 		}
 
 		$possible = array_filter(
-			$plan['posts'],
+			array_merge( $plan['posts'], $plan['data'] ),
 			static function ( array $item ): bool {
 				return $item['possible'];
 			}
 		);
-		if ( $possible ) {
+		if ( $possible && ! $truncated ) {
 			printf(
-				'<form method="post" action="%1$s"><input type="hidden" name="action" value="axle_agent_approvals_rollback"><input type="hidden" name="axle_agent_approvals_session" value="%2$s">',
+				'<form method="post" id="axle-agent-approvals-rollback-form" action="%1$s"><input type="hidden" name="action" value="axle_agent_approvals_rollback"><input type="hidden" name="axle_agent_approvals_session" value="%2$s">',
 				esc_url( admin_url( 'admin-post.php' ) ),
 				esc_attr( $session )
 			);
 			wp_nonce_field( 'axle_agent_approvals_rollback_' . $session );
 			printf(
 				'<p><button type="submit" class="button axle-button--danger axle-agent-approvals-rollback" data-axle-agent-approvals-confirm="%1$s" data-axle-agent-approvals-action="rollback">%2$s</button></p></form>',
-				esc_attr__( 'This restores or trashes the posts listed above. Restored posts go back to how they were before the agent changed them, and trashed posts can be restored from the trash. Rolling back again is not possible.', 'axle-agent-approvals' ),
+				esc_attr__( 'This restores or trashes the posts listed above and puts back the settings, custom fields and term lists. Restored posts go back to how they were before the agent changed them, and trashed posts can be restored from the trash. The replaced settings, custom fields and term lists can be put back from this screen afterwards.', 'axle-agent-approvals' ),
 				esc_html__( 'Roll back session', 'axle-agent-approvals' )
+			);
+		}
+
+		$redo = Rollback::redo_count( $session );
+		if ( $redo ) {
+			printf(
+				'<form method="post" action="%1$s"><input type="hidden" name="action" value="axle_agent_approvals_rollback_undo"><input type="hidden" name="axle_agent_approvals_session" value="%2$s">',
+				esc_url( admin_url( 'admin-post.php' ) ),
+				esc_attr( $session )
+			);
+			wp_nonce_field( 'axle_agent_approvals_rollback_undo_' . $session );
+			printf(
+				'<p class="description">%1$s</p><p><button type="submit" class="button">%2$s</button></p></form>',
+				esc_html(
+					sprintf(
+						/* translators: %d: number of values. */
+						_n( 'The last rollback replaced %d setting, custom field or term list. Put the agent\'s version back if you rolled back by mistake. Posts keep their earlier versions in the revisions.', 'The last rollback replaced %d settings, custom fields and term lists. Put the agent\'s version back if you rolled back by mistake. Posts keep their earlier versions in the revisions.', $redo, 'axle-agent-approvals' ),
+						$redo
+					)
+				),
+				esc_html__( 'Put the agent\'s version back', 'axle-agent-approvals' )
 			);
 		}
 		echo '</div></div><div class="axle-agent-approvals-side">';
