@@ -131,6 +131,7 @@ final class Page implements Service {
 		add_action( 'admin_menu', array( $this, 'add_page' ) );
 		add_action( 'admin_post_axle_agent_approvals_decide', array( $this, 'handle_decide' ) );
 		add_action( 'admin_post_axle_agent_approvals_rollback', array( $this, 'handle_rollback' ) );
+		add_action( 'admin_post_axle_agent_approvals_rollback_undo', array( $this, 'handle_rollback_undo' ) );
 		add_action( 'admin_post_axle_agent_approvals_pause', array( $this, 'handle_pause' ) );
 		add_action( 'admin_post_axle_agent_approvals_policies', array( $this, 'handle_policies' ) );
 		add_action( 'admin_post_axle_agent_approvals_accept_suggestion', array( $this, 'handle_accept_suggestion' ) );
@@ -535,8 +536,15 @@ final class Page implements Service {
 			wp_die( esc_html__( 'Sorry, you are not allowed to roll back agent sessions.', 'axle-agent-approvals' ), 403 );
 		}
 
-		$plan   = $this->rollback->plan( $this->log->session_rows( $session ) );
-		$result = $this->rollback->run( $plan, $session );
+		$rows = $this->log->session_rows( $session );
+		if ( $this->log->was_truncated() ) {
+			$this->back( self::url( 'sessions', array( 'axle_agent_approvals_session' => $session ) ), 'error', __( 'This session is too long to roll back from this screen. Nothing was changed.', 'axle-agent-approvals' ) );
+		}
+
+		// Posts and values ticked as "roll back anyway": post IDs, and "d" plus letters and digits for the rest.
+		$include = isset( $_POST['axle_agent_approvals_include'] ) ? array_map( 'sanitize_key', (array) wp_unslash( $_POST['axle_agent_approvals_include'] ) ) : array();
+		$plan    = $this->rollback->plan( $rows );
+		$result  = $this->rollback->run( $plan, $session, $include );
 
 		$detail = sprintf(
 			/* translators: 1: posts restored, 2: posts trashed, 3: failures. */
@@ -545,6 +553,13 @@ final class Page implements Service {
 			$result['trashed'],
 			$result['failed']
 		);
+		if ( $result['values'] ) {
+			$detail .= ' ' . sprintf(
+				/* translators: %d: number of settings, custom fields and term lists. */
+				_n( '%d setting, custom field or term list put back.', '%d settings, custom fields and term lists put back.', $result['values'], 'axle-agent-approvals' ),
+				$result['values']
+			);
+		}
 		if ( $result['denied'] ) {
 			$detail .= ' ' . sprintf(
 				/* translators: %d: number of posts. */
@@ -553,7 +568,43 @@ final class Page implements Service {
 			);
 		}
 
+		if ( $result['edited'] ) {
+			$detail .= ' ' . sprintf(
+				/* translators: %d: number of posts. */
+				_n( '%d post was left alone because a person saved it after the agent did.', '%d posts were left alone because a person saved them after the agent did.', $result['edited'], 'axle-agent-approvals' ),
+				$result['edited']
+			);
+		}
+
 		$this->back( self::url( 'sessions', array( 'axle_agent_approvals_session' => $session ) ), 'rolled_back', $detail );
+	}
+
+	/**
+	 * Puts back what a rollback replaced in settings, custom fields and term lists.
+	 */
+	public function handle_rollback_undo(): void {
+		$session = isset( $_POST['axle_agent_approvals_session'] ) ? sanitize_text_field( wp_unslash( $_POST['axle_agent_approvals_session'] ) ) : '';
+		check_admin_referer( 'axle_agent_approvals_rollback_undo_' . $session );
+		if ( ! current_user_can( Notifier::capability() ) ) {
+			wp_die( esc_html__( 'Sorry, you are not allowed to roll back agent sessions.', 'axle-agent-approvals' ), 403 );
+		}
+
+		$result = $this->rollback->redo( $session );
+		if ( is_wp_error( $result ) ) {
+			$this->back( self::url( 'sessions', array( 'axle_agent_approvals_session' => $session ) ), 'error', $result->get_error_message() );
+		}
+
+		$this->back(
+			self::url( 'sessions', array( 'axle_agent_approvals_session' => $session ) ),
+			'rolled_back',
+			sprintf(
+				/* translators: 1: values put back, 2: failures, 3: left alone. */
+				__( 'Put back the agent\'s version of %1$d settings, custom fields and term lists. Failed %2$d, left alone %3$d.', 'axle-agent-approvals' ),
+				$result['restored'],
+				$result['failed'],
+				$result['denied']
+			)
+		);
 	}
 
 	/**

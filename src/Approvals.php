@@ -89,6 +89,11 @@ final class Approvals {
 			return $gone;
 		}
 
+		// A request that cannot be read stays open, so it can still be rejected.
+		if ( ! empty( $request['input_unreadable'] ) ) {
+			return self::unreadable_error();
+		}
+
 		$now     = gmdate( 'Y-m-d H:i:s' );
 		$decided = array(
 			'status'     => Requests::APPROVED,
@@ -460,6 +465,15 @@ final class Approvals {
 	}
 
 	/**
+	 * The error for a held request whose input was sealed with keys that have changed since.
+	 *
+	 * @return \WP_Error
+	 */
+	private static function unreadable_error(): \WP_Error {
+		return new \WP_Error( 'axle_agent_approvals_input_unreadable', __( 'What the agent sent can no longer be read, because the site keys changed after the request was held. Nothing was run. Reject the request and ask the agent to try again.', 'axle-agent-approvals' ), array( 'status' => 409 ) );
+	}
+
+	/**
 	 * Runs an approved request as the user who made it.
 	 *
 	 * @param array $request The request row.
@@ -470,6 +484,10 @@ final class Approvals {
 		$gone = self::credential_error( $request );
 		if ( $gone ) {
 			return $gone;
+		}
+
+		if ( ! empty( $request['input_unreadable'] ) ) {
+			return self::unreadable_error();
 		}
 
 		$input    = json_decode( (string) $request['input'], true );

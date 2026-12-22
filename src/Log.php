@@ -172,6 +172,48 @@ final class Log {
 	}
 
 	/**
+	 * Calls an identity started in the last minute, counted when each call is
+	 * decided, so a burst of parallel requests sees its own calls before any of
+	 * them is logged. Lives in the object cache, or in a transient without one.
+	 *
+	 * @param string $identity  Identity key.
+	 * @param bool   $increment Count one more call.
+	 * @return int Calls counted before this one.
+	 */
+	public function burst( string $identity, bool $increment = false ): int {
+		$key = 'burst_' . md5( $identity );
+
+		if ( function_exists( 'wp_using_ext_object_cache' ) && wp_using_ext_object_cache() ) {
+			$count = (int) wp_cache_get( $key, self::CACHE_GROUP );
+			if ( $increment ) {
+				// add() only sets it when missing, and incr() is atomic in a real cache.
+				wp_cache_add( $key, 0, self::CACHE_GROUP, MINUTE_IN_SECONDS );
+				wp_cache_incr( $key, 1, self::CACHE_GROUP );
+			}
+
+			return $count;
+		}
+
+		$state = get_transient( 'axle_agent_approvals_' . $key );
+		$state = is_array( $state ) && isset( $state['start'], $state['n'] ) && time() - (int) $state['start'] < MINUTE_IN_SECONDS ? $state : array(
+			'start' => time(),
+			'n'     => 0,
+		);
+		if ( $increment ) {
+			set_transient(
+				'axle_agent_approvals_' . $key,
+				array(
+					'start' => (int) $state['start'],
+					'n'     => (int) $state['n'] + 1,
+				),
+				MINUTE_IN_SECONDS
+			);
+		}
+
+		return (int) $state['n'];
+	}
+
+	/**
 	 * Seconds until an identity over its rate limit may call again: when the
 	 * oldest call counted in the last minute drops out of the window.
 	 *
@@ -252,34 +294,102 @@ final class Log {
 	}
 
 	/**
-	 * Every row of a session, oldest first.
+	 * Whether the last session_rows() or identity_rows() stopped at the row limit,
+	 * so there are calls it did not return.
+	 *
+	 * @var bool
+	 */
+	private bool $truncated = false;
+
+	/**
+	 * Whether the last session or identity read left calls out because it was too long.
+	 *
+	 * A rollback built from such a read would restore only part of the calls and
+	 * report it done, so callers refuse it.
+	 *
+	 * @return bool
+	 */
+	public function was_truncated(): bool {
+		return $this->truncated;
+	}
+
+	/**
+	 * Most rows a rollback reads.
+	 *
+	 * @return int
+	 */
+	public static function rollback_limit(): int {
+		/**
+		 * Filters the most calls one rollback reads. A longer session cannot be
+		 * rolled back from the screen, so nothing is restored in part.
+		 *
+		 * @param int $rows Default 50000. 100 to 500000.
+		 */
+		return max( 100, min( 500000, (int) apply_filters( 'axle_agent_approvals_rollback_limit', 50000 ) ) );
+	}
+
+	/**
+	 * Every row of a session, oldest first, read in pages of 5000.
 	 *
 	 * @param string $session Session key.
 	 * @return array[]
 	 */
 	public function session_rows( string $session ): array {
-		global $wpdb;
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The plugin's own table, for a rollback review.
-		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE session = %s ORDER BY id ASC LIMIT 5000', Schema::log_table(), $session ), ARRAY_A );
-
-		return is_array( $rows ) ? $rows : array();
+		return $this->paged( 'session', $session, 0 );
 	}
 
 	/**
-	 * Every row of an identity since a time, oldest first.
+	 * Every row of an identity since a time, oldest first, read in pages of 5000.
 	 *
 	 * @param string $identity Identity key.
 	 * @param int    $since    Unix time.
 	 * @return array[]
 	 */
 	public function identity_rows( string $identity, int $since ): array {
+		return $this->paged( 'identity', $identity, $since );
+	}
+
+	/**
+	 * Reads rows page by page, up to the rollback limit.
+	 *
+	 * @param string $column session or identity.
+	 * @param string $value  Its value.
+	 * @param int    $since  Unix time for an identity, 0 for a session.
+	 * @return array[]
+	 */
+	private function paged( string $column, string $value, int $since ): array {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The plugin's own table, for a rollback review.
-		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE identity = %s AND created >= %s ORDER BY id ASC LIMIT 5000', Schema::log_table(), $identity, gmdate( 'Y-m-d H:i:s', $since ) ), ARRAY_A );
+		$limit           = self::rollback_limit();
+		$rows            = array();
+		$last            = 0;
+		$this->truncated = false;
 
-		return is_array( $rows ) ? $rows : array();
+		$size = 5000;
+		do {
+			if ( 'session' === $column ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The plugin's own table, for a rollback review.
+				$page = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE session = %s AND id > %d ORDER BY id ASC LIMIT 5000', Schema::log_table(), $value, $last ), ARRAY_A );
+			} else {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The plugin's own table, for a rollback review.
+				$page = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE identity = %s AND created >= %s AND id > %d ORDER BY id ASC LIMIT 5000', Schema::log_table(), $value, gmdate( 'Y-m-d H:i:s', $since ), $last ), ARRAY_A );
+			}
+
+			$page = is_array( $page ) ? $page : array();
+			$got  = count( $page );
+			foreach ( $page as $row ) {
+				$rows[] = $row;
+				$last   = (int) $row['id'];
+			}
+			if ( count( $rows ) >= $limit ) {
+				// One more row tells a session of exactly the limit from a longer one.
+				$this->truncated = $got >= $size || count( $rows ) > $limit;
+				$rows            = array_slice( $rows, 0, $limit );
+				break;
+			}
+		} while ( $got === $size );
+
+		return $rows;
 	}
 
 	/**
@@ -440,7 +550,7 @@ final class Log {
 	}
 
 	/**
-	 * Deletes rows older than the retention period, at most 1000 per run.
+	 * Deletes rows older than the retention period, 1000 at a time until none are left or the time budget ends.
 	 *
 	 * @param int $days Days to keep.
 	 * @return int Rows deleted.
@@ -448,8 +558,12 @@ final class Log {
 	public function purge( int $days ): int {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Batched clean-up of the plugin's own table.
-		$deleted = (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE created < %s ORDER BY id ASC LIMIT 1000', Schema::log_table(), gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS ) ) );
+		$deleted = Cleanup::batches(
+			function () use ( $wpdb, $days ): int {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Batched clean-up of the plugin's own table.
+				return (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE created < %s ORDER BY id ASC LIMIT %d', Schema::log_table(), gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS ), Cleanup::BATCH ) );
+			}
+		);
 		if ( $deleted ) {
 			wp_cache_delete( 'identities', self::CACHE_GROUP );
 		}

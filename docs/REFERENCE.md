@@ -57,7 +57,7 @@ Rules are saved under **Tools > AI Agents > Policies** or with `wp axle-agent-ap
 
 ### Abilities and REST routes
 
-On WordPress 7.1 and later, abilities are checked in the `wp_pre_execute_ability` filter, before they run. Held calls are only queued when the ability's own input and permission checks would pass, so nothing waits that could never run. On 6.9 and 7.0, which have no such filter, a wrapper around each ability's execute callback checks it, after core's checks. `WP_Filter_Sentinel`, which arrived with the filter, tells the two apart.
+On WordPress 7.1 and later, abilities are checked in the `wp_pre_execute_ability` filter, before they run. Held calls are only queued when the ability's own input and permission checks would pass, so nothing waits that could never run. On 6.9 and 7.0, which have no such filter, a wrapper around each ability's execute callback checks it, after core's checks. `WP_Filter_Sentinel`, which arrived with the filter, tells the two apart. A REST call is held the same way only when the route's own permission check would let the agent make it: otherwise it is not queued, nobody is emailed, and the agent gets the route's own 401 or 403. A route that does not exist is not held either.
 
 REST requests outside the Abilities API are checked in `rest_pre_dispatch`. The Abilities API, the MCP adapter and `/batch/v1` are left to the ability check and to each request inside the batch.
 
@@ -87,6 +87,10 @@ A site is never left without an approver. If something takes `axle_agent_approva
 - A request nobody decides **expires** after a day.
 
 Once a request is decided, its input is stored with secrets removed.
+
+If the site's salts change while a request waits, its input can no longer be opened. It cannot be approved (the person is told why) and can only be rejected or left to expire. Without libsodium the input is stored as before.
+
+A call that carries a file (a multipart upload, or a raw body with a `Content-Disposition` header, as `POST /wp/v2/media` takes it) is never held: a file cannot wait in the queue. When a rule would hold it, the agent gets a 422 with `axle_agent_approvals_upload_not_held`, nothing is changed, and the call is logged as refused. Add a rule that allows the agent to upload, or upload it in wp-admin.
 
 Requests are decided only on the Requests tab, in the editor panel (both wp-admin, with the login cookie and a nonce) and with WP-CLI. There is no ability or REST route for it, and the editor panel's actions also refuse any caller signed in with an application password or coming through MCP, so an agent cannot approve its own request, or another agent's.
 
@@ -165,8 +169,9 @@ While an agent call runs, every post it changes is recorded against the call:
 - before a post is updated or trashed, its current state is saved as a revision (the same revision WordPress would compare against) and that revision's ID is recorded, with the status. Post types without revisions get a copy of the title, content and excerpt
 - posts it creates are recorded
 - posts it deletes permanently are recorded as not reversible
+- the value of each setting, custom field and term list it is about to change is recorded first, with secret-looking values, values too large to keep and objects left out (see `axle_agent_approvals_change_value_limit`)
 
-**Roll back session** first shows the plan, then restores each edited post to the revision saved before the agent's first change in the session, with its old status, and moves posts the agent created to the trash. Anything else the session wrote is listed as "not reversible here", with a link to Activity Log with Undo when it is active. Rolled back calls are marked, so a second rollback does nothing.
+**Roll back session** first shows the plan, then restores each edited post to the revision saved before the agent's first change in the session, with its old status, and moves posts the agent created to the trash. Anything else the session wrote is listed as "not reversible here", with a link to Activity Log with Undo when it is active. A session is read in pages of 5000 calls, up to 50000. A longer one cannot be rolled back from the screen or WP-CLI, so nothing is restored in part and reported as done; narrow it with `--since` or raise the limit with `axle_agent_approvals_rollback_limit`. A post a person saved after the agent did is flagged in the plan and left alone unless ticked ("Roll back anyway", or `--include-edited` in WP-CLI); ticking it keeps their version as a revision, and a session with such a post left over stays open. The plan also lists each recorded setting, custom field and term list with its old value before anything moves, and flags one a person changed again since, which is left alone unless ticked. Putting a value back keeps the agent's version, so **Put the agent's version back** (or `wp axle-agent-approvals rollback-undo <session>`) undoes the rollback of those values. Rolled back calls are marked, so a second rollback does nothing.
 
 ## Agent changes in the editor
 
@@ -185,7 +190,7 @@ The index behind it is the `{prefix}axle_agent_approvals_posts` table, written w
 
 ### Waiting counts
 
-The toolbar item, the menu bubble, the tab title and the Requests tab count only the waiting requests the signed-in person may open and decide. An approver who cannot edit a draft does not count the request that touches it, and sees no title for it. The count is cached per person until a request changes, over the newest 500 waiting requests (`axle_agent_approvals_count_scan_limit`). WP-CLI, which has no signed-in person, shows the whole queue.
+The toolbar item, the menu bubble, the tab title and the Requests tab count only the waiting requests the signed-in person may open and decide. An approver who cannot edit a draft does not count the request that touches it, and sees no title for it. The count is cached per person until a request changes, over the newest 500 waiting requests (`axle_agent_approvals_count_scan_limit`). Only the columns the access check needs are read, a route's permission check runs once per request for the whole queue, and a site with no persistent object cache keeps the number in a short transient (`axle_agent_approvals_count_cache_ttl`). WP-CLI, which has no signed-in person, shows the whole queue.
 
 ### Revoked credentials
 
@@ -230,7 +235,11 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_preview_settings` | filter | `( string[] $options )`. Settings whose values a preview shows. Default the core settings of Settings > General, Writing and Reading |
 | `axle_agent_approvals_approval_caps` | filter | `( array[]\|null $caps, array $request )`. The capabilities an approver needs to decide a call, each a capability and its arguments. Null applies the strictest rule |
 | `axle_agent_approvals_hold_self_changes` | filter | `( bool $hold, array $call )`. Whether an agent's REST call that would deactivate, delete or update this plugin waits for a person. Default true. Never applies to people in wp-admin |
+| `axle_agent_approvals_count_cache_ttl` | filter | `( int $seconds )`. How long a person's waiting count is kept between page loads on a site with no persistent object cache. Default 60, 0 to 3600 |
 | `axle_agent_approvals_payload_limit` | filter | `( int $bytes, string $context )`. Most bytes stored per `input`, `result` (16384) or `dry_run` (65536). Bigger values become a marked preview |
+| `axle_agent_approvals_input_key` | filter | `( string $secret )`. The secret the input of held requests is sealed with. Default derived from the secure-auth salt. Changing it makes waiting requests unreadable |
+| `axle_agent_approvals_rollback_limit` | filter | `( int $rows )`. Most calls one rollback reads, in pages of 5000. A longer session is not rolled back in part. Default 50000, 100 to 500000 |
+| `axle_agent_approvals_cleanup_budget` | filter | `( int $seconds )`. How long one clean-up may spend deleting old rows, 1000 at a time. Default 20, 1 to 300 |
 | `axle_agent_approvals_retention_days` | filter | `( int $days )`. Days log entries and decided requests are kept. Default 30 |
 | `axle_agent_approvals_dry_run` | filter | `( array\|null $preview, array $call )`. Your own preview: `summary`, `changes` (`field`, `before`, `after`, and optionally `key`, the input key it comes from, which lets an approver allow that field alone), optional `object` (`type`, `id`, `label`, `url`) |
 | `axle_agent_approvals_ability_preview` | filter | `( array $preview, string $name, mixed $input )`. The preview of an ability without its own: `supported` (false) and `summary` from the ability's label and description |
@@ -257,6 +266,10 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_refusal_codes` | filter | `( string[] $codes )`. Error codes that mean another plugin refused an allowed call from inside it, so it is logged as refused. Default `site_read_only_mode` |
 | `axle_agent_approvals_dispatch_abilities` | filter | `( string[] $abilities )`. Abilities that only run other abilities. Default `mcp-adapter/execute-ability` |
 | `axle_agent_approvals_passthrough_routes` | filter | `( string[] $routes )`. REST routes the REST check leaves to what runs inside them. Default the agent routes, `/wp-abilities/v1/` and `/batch/v1` |
+| `axle_agent_approvals_untracked_options` | filter | `( string[] $options )`. Settings whose changes sessions do not record; `*` ends a prefix. Default WordPress housekeeping options, the active plugins and the active theme |
+| `axle_agent_approvals_untracked_meta` | filter | `( string[] $keys )`. Custom fields whose changes sessions do not record. Default the edit lock and the trash bookkeeping |
+| `axle_agent_approvals_change_value_limit` | filter | `( int $bytes )`. Most bytes of one setting, custom field or term list a session keeps. Default 16384, 512 to 1048576 |
+| `axle_agent_approvals_change_data_limit` | filter | `( int $count )`. Most settings, custom fields and term lists one call records. Default 100, 1 to 1000 |
 | `axle_agent_approvals_untracked_post_types` | filter | `( string[] $types )`. Post types sessions do not record. Default `revision`, `customize_changeset`, `oembed_cache`, `user_request` |
 | `axle_agent_approvals_client_ip` | filter | `( string $ip )`. The IP address stored with each call. Return an empty string to store none |
 | `axle_agent_approvals_undo_url` | filter | `( string $url )`. Where to undo changes a rollback cannot. Default Activity Log with Undo's screen when it is active |
@@ -279,7 +292,8 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_change_undone` | action | `( int $post_id, int $log_id, int $user_id, string $action )`. One change was undone from the editor, WP-CLI or the ability. `$action` is `restored` or `trashed`; `$user_id` is 0 for WP-CLI |
 | `axle_agent_approvals_paused` | action | `( int $user_id )`. Agent writes were paused |
 | `axle_agent_approvals_resumed` | action | `( int $user_id )`. Agent writes were allowed again |
-| `axle_agent_approvals_session_rolled_back` | action | `( string $scope, array $result, array $plan )`. A session (or an agent's calls since a time) was rolled back. `$result`: `restored`, `trashed`, `failed`, `skipped` |
+| `axle_agent_approvals_session_rolled_back` | action | `( string $scope, array $result, array $plan )`. A session (or an agent's calls since a time) was rolled back. `$result`: `restored`, `trashed`, `failed`, `skipped`, `denied`, `edited` (left alone because a person saved the post since), `values` (settings, custom fields and term lists put back) |
+| `axle_agent_approvals_session_rollback_undone` | action | `( string $scope, array $result )`. The settings, custom fields and term lists a rollback put back were set to the agent's version again. `$result`: `restored`, `failed`, `denied` |
 | `axle_agent_approvals_settings_saved` | action | `( array $settings, array $old )`. The settings changed |
 | `axle_agent_approvals_rules_saved` | action | `( array[] $rules, array[] $old )`. The saved rules changed |
 | `axle_agent_approvals_cleaned_up` | action | `( array $result )`. After the hourly clean-up: `expired`, `log`, `requests` |
@@ -338,7 +352,8 @@ wp axle-agent-approvals approve <id> [--only=<keys>]         # runs it as the ag
 wp axle-agent-approvals reject <id> [--reason=<reason>]
 wp axle-agent-approvals log [--identity=<agent>] [--status=allowed|denied|held|executed|failed|refused] [--session=<session>] [--limit=<n>] [--format=<format>]
 wp axle-agent-approvals sessions [--identity=<agent>] [--format=<format>]
-wp axle-agent-approvals rollback <agent> [--since=<when>] [--session=<session>] [--dry-run] [--yes]
+wp axle-agent-approvals rollback <agent> [--since=<when>] [--session=<session>] [--include-edited] [--dry-run] [--yes]
+wp axle-agent-approvals rollback-undo <session> [--yes]             # put the agent's version of settings, fields and terms back
 wp axle-agent-approvals post-changes <post_id> [--format=json|yaml]   # the latest agent change to one post
 wp axle-agent-approvals undo-change <post_id> [--force] [--yes]       # undo it for this post only
 wp axle-agent-approvals pause
@@ -428,22 +443,22 @@ Uninstalling drops all three tables, deletes the options and user meta, removes 
 The log and the queue hold user IDs, IP addresses and what agents sent, which can be personal data. So:
 
 - secrets are removed before anything reaches the log, a stored preview, a screen, an email, the webhook, the privacy export or the evidence file: values under secret-looking keys (key, secret, token, password, auth, credential, private, signature, salt, api, cookie, session, nonce and more), JSON inside strings decoded and checked the same way, serialized PHP with a secret-looking key hidden whole without being unserialized, and anything that looks like a credential wherever it appears (bearer and basic tokens, prefixed API keys, JWTs, application passwords, long random hex or base64)
-- a held request keeps its full input until it is decided, so it can run as sent, and that input is only shown with secrets removed
+- a held request keeps its full input until it is decided, so it can run as sent. The input is sealed in the table (libsodium, with a key made from the secure-auth salt), so a copy of the database without `wp-config.php` does not carry keys or passwords in the clear, and it is only shown with secrets removed
 - a settings preview shows values only for the core settings of Settings > General, Writing and Reading and for true or false switches; any other setting is only said to change, with its length, and a setting whose name or schema looks secret is not even read
 - **Tools > Export Personal Data** lists a user's agent calls and held requests, the agent changes they undid, and their notification settings
 - **Tools > Erase Personal Data** removes the user, IP address and input from their calls and requests, and their name from the changes they undid, keeping a record that the calls happened, and rejects their pending requests
 - the webhook gets no secrets and, for objects its owner could not open, no details
 - **Settings > Privacy** gets suggested text
-- log entries are deleted after 30 days (`axle_agent_approvals_retention_days`), and `axle_agent_approvals_client_ip` can keep IP addresses out entirely
+- log entries are deleted after 30 days (`axle_agent_approvals_retention_days`), 1000 at a time until none are left or a 20 second budget ends (`axle_agent_approvals_cleanup_budget`), and `axle_agent_approvals_client_ip` can keep IP addresses out entirely
 
 ## Limits
 
 - XML-RPC calls with an application password are not checked. Agents use the REST API and the Abilities API.
 - Agents that sign in some other way, such as a JWT or OAuth plugin, are not recognised by default. Mark their requests with `axle_agent_approvals_is_agent_request`.
 - Undoing one change in the editor works on the latest agent change to a post. When a person saved the post since, it warns first, and **Undo anyway** keeps what they saved in the revisions.
-- Only post changes can be rolled back here. Options, terms, users, menus and anything deleted permanently are listed as not reversible.
+- Posts, settings, custom fields and term lists can be rolled back here. Users, menus, plugins and anything deleted permanently are listed as not reversible, and a setting that looks like a secret is not recorded.
 - A held REST call is sent again with the same route, query and JSON body. Calls that upload files are not replayed with the file.
-- The rate limit counts calls in the log, so it is exact per site but costs a small indexed query per agent call.
+- The rate limit counts calls in the log, which costs a small indexed query per agent call, and also counts each call when it is decided, in the object cache or a short transient, so a burst of parallel calls sees its own calls before any of them is logged. Without a persistent object cache the burst count is not atomic, so a very tight burst can still pass a few calls over the limit.
 - A webhook has one address for the whole site and no sign-in, so it cannot tell who reads the channel. Use a private channel, and keep in mind that details are shown for what the person who saved it could open.
 - Burst messages and reminders go out when WP-Cron runs. On a site with cron turned off, run it from the system.
 - The IP address is the one PHP sees. Behind a proxy that does not pass the visitor's address through, it is the proxy's; use `axle_agent_approvals_client_ip` to read a trusted header.
