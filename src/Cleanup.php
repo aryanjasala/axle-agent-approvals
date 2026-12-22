@@ -11,9 +11,11 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Expires requests that waited too long, and deletes log rows and decided
- * requests older than the retention period, 1000 of each per run.
+ * requests older than the retention period, 1000 at a time.
  */
 final class Cleanup implements Service {
+
+	public const BATCH = 1000;
 
 	/**
 	 * Settings.
@@ -56,6 +58,32 @@ final class Cleanup implements Service {
 		$this->log       = $log;
 		$this->requests  = $requests;
 		$this->approvals = $approvals;
+	}
+
+	/**
+	 * Runs a delete again and again until a pass removes fewer rows than a full
+	 * batch, or the time budget of the run ends.
+	 *
+	 * @param callable $pass Deletes up to BATCH rows and returns how many.
+	 * @return int Rows deleted in all.
+	 */
+	public static function batches( callable $pass ): int {
+		/**
+		 * Filters the seconds one clean-up may spend deleting old rows. The next
+		 * hourly run carries on where it stopped.
+		 *
+		 * @param int $seconds Default 20. 1 to 300.
+		 */
+		$budget = max( 1, min( 300, (int) apply_filters( 'axle_agent_approvals_cleanup_budget', 20 ) ) );
+		$end    = microtime( true ) + $budget;
+		$total  = 0;
+
+		do {
+			$done   = (int) $pass();
+			$total += $done;
+		} while ( $done >= self::BATCH && microtime( true ) < $end );
+
+		return $total;
 	}
 
 	/**

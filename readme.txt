@@ -136,7 +136,7 @@ No. It runs as the user the agent signed in as, so that user's permissions still
 
 = What can a session rollback undo? =
 
-Posts, pages and other post types: edits go back to the revision saved just before the agent's first change in the session, with the old status, and posts the agent created go to the trash. Options, terms, users and anything deleted permanently are listed as not reversible here. With Activity Log with Undo active, the screen links to it for those.
+Posts, pages and other post types: edits go back to the revision saved just before the agent's first change in the session, with the old status, and posts the agent created go to the trash. A post a person saved after the agent did is flagged and left alone unless you tick it. Options, terms, users and anything deleted permanently are listed as not reversible here. With Activity Log with Undo active, the screen links to it for those.
 
 = What counts as an agent call? =
 
@@ -153,6 +153,10 @@ Each number counts only the requests that person could open and decide. Having t
 = What happens to a request when its application password is revoked? =
 
 Approving it is refused and the request ends, since the call would run as that user. Rejecting still works. The same happens to the waiting requests of a person who reports a sign-in that was not theirs in Axle Sessions.
+
+= Can a call that uploads a file be held? =
+
+No. A file cannot wait in the queue and run later, so a held upload is refused with a clear message and nothing is changed. A person can upload it in wp-admin, or you can add a rule that allows the agent to upload.
 
 = Does it slow down people using wp-admin? =
 
