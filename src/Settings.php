@@ -24,7 +24,7 @@ final class Settings {
 	public const ACTIONS          = array( self::ALLOW, self::DENY, self::REQUIRE_APPROVAL );
 
 	public const SCOPES = array( 'agent', 'user', 'role', 'default' );
-	public const KINDS  = array( 'readonly', 'write', 'destructive' );
+	public const KINDS  = array( 'readonly', 'write', 'destructive', 'unknown' );
 
 	/**
 	 * Settings for this request, after sanitising.
@@ -56,8 +56,49 @@ final class Settings {
 				'readonly'    => self::ALLOW,
 				'write'       => self::ALLOW,
 				'destructive' => self::REQUIRE_APPROVAL,
+				'unknown'     => self::REQUIRE_APPROVAL,
 			),
 		);
+	}
+
+	/**
+	 * The rules a new install starts with, for the calls that can run code, change
+	 * who may sign in or change how the site works. Each holds the call for a
+	 * person. They are saved as ordinary rules, so they can be edited or removed.
+	 *
+	 * @return array[]
+	 */
+	public static function starter_rules(): array {
+		$patterns = array(
+			'POST|PUT|PATCH|DELETE /wp/v2/plugins*',
+			'POST|PUT|PATCH|DELETE /wp/v2/themes*',
+			'POST|PUT|PATCH|DELETE /wp/v2/users*',
+			'POST|PUT|PATCH|DELETE /wp/v2/users/*/application-passwords*',
+			'POST|PUT|PATCH /wp/v2/settings*',
+		);
+
+		$rules = array();
+		foreach ( $patterns as $pattern ) {
+			$rules[] = array(
+				'scope'   => 'default',
+				'subject' => '',
+				'pattern' => $pattern,
+				'action'  => self::REQUIRE_APPROVAL,
+			);
+		}
+
+		/**
+		 * Filters the rules a site starts with, which hold the calls that can run
+		 * code, change who may sign in or change how the site works.
+		 *
+		 * They are saved once, when the plugin is first set up or upgraded, and only
+		 * on a site with no rules of its own. Return an empty array to start with none.
+		 *
+		 * @param array[] $rules Rules, each with scope, subject, pattern and action.
+		 */
+		$rules = (array) apply_filters( 'axle_agent_approvals_starter_rules', $rules );
+
+		return array_values( array_filter( array_map( array( self::class, 'sanitize_rule' ), $rules ) ) );
 	}
 
 	/**
@@ -166,8 +207,9 @@ final class Settings {
 		 * Filters what happens to an agent call that no rule matches.
 		 *
 		 * Keys are the kinds of call: readonly (abilities marked read-only, REST
-		 * GET), write (other abilities, REST POST, PUT and PATCH) and destructive
-		 * (abilities marked destructive, REST DELETE). Values are allow, deny or
+		 * GET), write (abilities marked as not read-only and not destructive, REST
+		 * POST, PUT and PATCH), destructive (abilities marked destructive, REST
+		 * DELETE) and unknown (abilities that set neither annotation). Values are allow, deny or
 		 * require_approval. An invalid value keeps the saved setting.
 		 *
 		 * @param array $defaults Action per kind.

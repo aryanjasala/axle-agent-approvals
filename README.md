@@ -40,6 +40,7 @@ It governs agents and adds no way in: no abilities and no REST routes of its own
 - **Approve and run** as the user the agent signed in as, approve only the fields you tick, or **reject** with a reason the agent sees. Unanswered requests expire after a day. An agent can never approve or reject a request, and a REST call that would switch Axle Agent Approvals off always waits for a person
 - One agent per purpose: pick a preset (reader, content editor, shop only) when you create an application password, and its rules go when the password is revoked
 - Policies per agent, user, role or for every agent, with `*` patterns on abilities and REST routes: allow, deny or hold for approval
+- Abilities that do not say whether they read or change data, which most third-party abilities do not, wait for approval by default, with their own row under "When no rule matches"
 - Rate limit per agent with a `Retry-After` header, and a **Pause** button that refuses every agent write while reads keep working
 - Audit log of every call with the input (secrets removed), outcome and timing, grouped into sessions. Calls another plugin refused, such as Axle Read-Only Mode during a freeze, are in it too
 - Roll back a session: edited posts go back to the revision saved before the agent touched them, created posts go to the trash, after a preview, with the settings, custom fields and term lists it changed put back too and a button to undo that. A post a person saved after the agent did is left alone unless you tick it
@@ -52,6 +53,7 @@ It governs agents and adds no way in: no abilities and no REST routes of its own
 - Notifications: an email and a webhook message (JSON or Slack format) for each waiting request, with what it would change and a link. A burst is grouped into one message, a reminder goes out before a request expires, and each person sets their own email, reminder and toolbar count. Nobody can approve from a link: wp-admin asks you to sign in and confirm
 - The toolbar, menu and tab title show how many requests wait for the signed-in person to decide: only requests on things they could open, so one approver never reads a number, or a title, that belongs to another. The tab title follows the queue without a reload, and the admin bar item stays on phones as an icon
 - Never without an approver: if a role clean-up takes the approver capability off every role, administrators still approve, and a notice on the plugin's screen gives it back in one click
+- Safe out of the box: a new site starts with ordinary, editable rules that hold plugin, theme, user, application password and settings changes made by an agent
 - Privacy export and erase, WP-CLI for everything, and a Site Health check
 
 ## Install
