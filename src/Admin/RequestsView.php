@@ -175,9 +175,10 @@ final class RequestsView {
 
 		echo '<div class="axle-agent-approvals-columns"><div class="axle-agent-approvals-main">';
 
-		$pending = Requests::PENDING === $status;
-		$may     = Review::can( $row );
-		$partial = array();
+		$pending    = Requests::PENDING === $status;
+		$may        = Review::can( $row );
+		$partial    = array();
+		$unreadable = $pending && ! empty( $row['input_unreadable'] );
 		if ( ! $may ) {
 			echo '<div class="notice notice-warning inline axle-agent-approvals-no-access"><p>' . esc_html__( 'This call touches something you are not allowed to open, so its preview, input and result are hidden and you cannot decide it. Ask an administrator, or someone who can edit it.', 'axle-agent-approvals' ) . '</p></div>';
 		}
@@ -190,8 +191,14 @@ final class RequestsView {
 
 			// Folded on phones and wherever the preview already says what changes; open when there is no preview to read instead.
 			printf( '<details class="axle-card axle-agent-approvals-card axle-agent-approvals-input"%s><summary class="axle-card__title axle-agent-approvals-input__summary">%s</summary>', ! empty( $preview['supported'] ) ? '' : ' open', esc_html__( 'Input', 'axle-agent-approvals' ) );
-			echo '<p class="description">' . esc_html__( 'What the agent sent. Passwords, tokens and keys are hidden here.', 'axle-agent-approvals' ) . '</p>';
-			echo wp_kses( Display::json( \AryanX\Axle\AgentApprovals\Redactor::encode( json_decode( (string) $row['input'], true ), 'input' ) ), Display::allowed_html() );
+			if ( $unreadable ) {
+				echo '<p class="notice notice-warning inline axle-agent-approvals-unreadable"><span>' . esc_html( self::unreadable_message() ) . '</span></p>';
+			} else {
+				echo '<p class="description">' . esc_html__( 'What the agent sent. Passwords, tokens and keys are hidden here.', 'axle-agent-approvals' ) . '</p>';
+			}
+			if ( ! $unreadable ) {
+				echo wp_kses( Display::json( \AryanX\Axle\AgentApprovals\Redactor::encode( json_decode( (string) $row['input'], true ), 'input' ) ), Display::allowed_html() );
+			}
 			echo '</details>';
 
 			if ( $pending ) {
@@ -232,10 +239,19 @@ final class RequestsView {
 		echo '</dl></div>';
 
 		if ( Requests::PENDING === $status && $may && current_user_can( Notifier::capability() ) ) {
-			$this->render_decision( $id, ! empty( $partial ) );
+			$this->render_decision( $id, ! empty( $partial ), ! $unreadable );
 		}
 
 		echo '</div></div>';
+	}
+
+	/**
+	 * Why a held request cannot be approved: the key its input was sealed with is gone.
+	 *
+	 * @return string
+	 */
+	public static function unreadable_message(): string {
+		return __( 'What the agent sent can no longer be read, because the site keys changed after the request was held. It cannot be approved. Reject it and ask the agent to try again.', 'axle-agent-approvals' );
 	}
 
 	/**
@@ -384,23 +400,26 @@ final class RequestsView {
 	 *
 	 * @param int  $id      Request ID.
 	 * @param bool $partial Whether the preview fields can be allowed one by one.
+	 * @param bool $can_approve Whether the request can be approved. False when its input cannot be read.
 	 */
-	private function render_decision( int $id, bool $partial = false ): void {
+	private function render_decision( int $id, bool $partial = false, bool $can_approve = true ): void {
 		echo '<div class="axle-card axle-agent-approvals-card axle-agent-approvals-decide"><h3 class="axle-card__title">' . esc_html__( 'Decide', 'axle-agent-approvals' ) . '</h3>';
-		echo '<p class="description">' . esc_html__( 'Approving runs the call now, as the user the agent signed in as.', 'axle-agent-approvals' ) . '</p>';
+		if ( $can_approve ) {
+			echo '<p class="description">' . esc_html__( 'Approving runs the call now, as the user the agent signed in as.', 'axle-agent-approvals' ) . '</p>';
 
-		printf(
-			'<form method="post" id="axle-agent-approvals-approve-form" action="%1$s"><input type="hidden" name="action" value="axle_agent_approvals_decide"><input type="hidden" name="axle_agent_approvals_request" value="%2$d"><input type="hidden" name="axle_agent_approvals_decision" value="approve">%3$s',
-			esc_url( admin_url( 'admin-post.php' ) ),
-			(int) $id,
-			$partial ? '<input type="hidden" name="axle_agent_approvals_partial" value="1">' : ''
-		);
-		wp_nonce_field( 'axle_agent_approvals_decide_' . $id );
-		printf(
-			'<p><button type="submit" class="button button-primary axle-agent-approvals-approve" data-axle-agent-approvals-confirm="%1$s" data-axle-agent-approvals-action="approve">%2$s</button></p></form>',
-			esc_attr__( 'Approving runs this call now, as the user the agent signed in as. It cannot be undone from here.', 'axle-agent-approvals' ),
-			esc_html__( 'Approve and run', 'axle-agent-approvals' )
-		);
+			printf(
+				'<form method="post" id="axle-agent-approvals-approve-form" action="%1$s"><input type="hidden" name="action" value="axle_agent_approvals_decide"><input type="hidden" name="axle_agent_approvals_request" value="%2$d"><input type="hidden" name="axle_agent_approvals_decision" value="approve">%3$s',
+				esc_url( admin_url( 'admin-post.php' ) ),
+				(int) $id,
+				$partial ? '<input type="hidden" name="axle_agent_approvals_partial" value="1">' : ''
+			);
+			wp_nonce_field( 'axle_agent_approvals_decide_' . $id );
+			printf(
+				'<p><button type="submit" class="button button-primary axle-agent-approvals-approve" data-axle-agent-approvals-confirm="%1$s" data-axle-agent-approvals-action="approve">%2$s</button></p></form>',
+				esc_attr__( 'Approving runs this call now, as the user the agent signed in as. It cannot be undone from here.', 'axle-agent-approvals' ),
+				esc_html__( 'Approve and run', 'axle-agent-approvals' )
+			);
+		}
 
 		printf(
 			'<form method="post" action="%1$s" class="axle-agent-approvals-reject"><input type="hidden" name="action" value="axle_agent_approvals_decide"><input type="hidden" name="axle_agent_approvals_request" value="%2$d"><input type="hidden" name="axle_agent_approvals_decision" value="reject">',
@@ -414,6 +433,11 @@ final class RequestsView {
 			esc_attr__( 'Rejecting tells the agent your reason. A rejected call cannot be approved later.', 'axle-agent-approvals' ),
 			esc_html__( 'Reject this call', 'axle-agent-approvals' )
 		);
+
+		if ( ! $can_approve ) {
+			echo '</div>';
+			return;
+		}
 
 		// A rehearsal runs the call for real and rolls it back: only offered where it can be rolled back.
 		$can = Rehearsal::available();
