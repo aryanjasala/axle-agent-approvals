@@ -4,7 +4,7 @@ Tags: ai, mcp, approval, audit log, security
 Requires at least: 6.9
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -223,6 +223,10 @@ Yes, per site. Each site has its own policies, queue and log.
 6. The block editor: "Content assistant changed this", what changed, and Undo this change for this post only.
 
 == Changelog ==
+
+= 1.2.1 =
+* Fix: refuse XML-RPC sign-in for scoped application passwords
+* Fix: match REST routes in any letter case
 
 = 1.2.0 =
 * Fix: say which fields a session rollback puts back
