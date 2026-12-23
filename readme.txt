@@ -4,7 +4,7 @@ Tags: ai agent, mcp, approval, audit log, security
 Requires at least: 6.9
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.1
+Stable tag: 1.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -248,6 +248,16 @@ Yes, per site. Each site has its own policies, queue and log.
 6. The block editor: "Content assistant changed this", what changed, and Undo this change for this post only.
 
 == Changelog ==
+
+= 1.3.0 =
+* New: refuse application passwords over XML-RPC by default
+* New: block and list file changes during a rehearsal
+* New: roll back an agent's menu item changes
+* New: tell the agent what a partial approval left out
+* Fix: exit with an error when an approved or rolled back change fails
+* Fix: keep json output of settings, notify-user and post-changes clean
+* Fix: link a held user change to the account it changes
+* Fix: keep embeds and scripts when a rollback runs from WP-CLI
 
 = 1.2.1 =
 * Fix: refuse XML-RPC sign-in for scoped application passwords
