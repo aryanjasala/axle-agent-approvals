@@ -4,7 +4,7 @@ Tags: ai, mcp, approval, audit log, security
 Requires at least: 6.9
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -219,6 +219,26 @@ Yes, per site. Each site has its own policies, queue and log.
 6. The block editor: "Content assistant changed this", what changed, and Undo this change for this post only.
 
 == Changelog ==
+
+= 1.2.0 =
+* Fix: say which fields a session rollback puts back
+* Fix: warn in Site Health about held calls that cannot be approved
+* Fix: say a held request cannot be read and offer only Reject
+* New: rehearse a held call and see what it did
+* New: scope an application password to one job
+* New: approve only the fields you tick in a request
+* New: roll back settings, custom fields and terms an agent changed
+* Fix: seal the input of a held request in the database
+* Fix: count parallel calls against the rate limit
+* Fix: do not roll back a session in part
+* Fix: purge old log rows until none are left
+* Fix: refuse a held upload with a clear message
+* Fix: leave posts a person saved since alone in a rollback
+* Fix: say what a rollback does not restore
+* Fix: do not queue calls the route would refuse
+* Fix: keep the waiting count cheap on every admin page
+* Fix: hold abilities that do not say what they do
+* Fix: hold plugin, user and settings changes by default
 
 = 1.1.0 =
 * New: wrap long code values on small screens
