@@ -54,7 +54,7 @@ It governs agents: it only holds, refuses and records what they do. It adds no a
 **Audit log and rollback:**
 
 * Every agent call: who, what, the input (with passwords, tokens and keys removed), the outcome and how long it took. Calls another plugin refused, such as Axle Read-Only Mode during a freeze, are in the log too.
-* Calls are grouped into sessions. **Roll back session** restores each post the agent edited to the revision saved before its first change and moves posts it created to the trash, after showing you the plan. It also puts back the settings, custom fields and term lists the agent changed, listing each old value first, and **Put the agent's version back** undoes that step. Other changes are listed as not reversible here.
+* Calls are grouped into sessions. **Roll back session** restores each post the agent edited to the revision saved before its first change and moves posts it created to the trash, after showing you the plan. It also puts menu items back, including deleted ones, and puts back the settings, custom fields and term lists the agent changed, listing each old value first, and **Put the agent's version back** undoes that step. Other changes are listed as not reversible here.
 
 **Agent changes, in the editor:**
 
