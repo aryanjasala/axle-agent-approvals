@@ -536,14 +536,43 @@ final class Changes implements Service {
 			return;
 		}
 
-		$this->context->add_change(
-			array(
-				'post_id'   => (int) $post_id,
-				'post_type' => (string) $post->post_type,
-				'title'     => (string) $post->post_title,
-				'action'    => 'deleted',
-			)
+		$change = array(
+			'post_id'   => (int) $post_id,
+			'post_type' => (string) $post->post_type,
+			'title'     => (string) $post->post_title,
+			'action'    => 'deleted',
 		);
+		// A menu item is small and WordPress has no trash for it, so keep enough to create it again.
+		if ( 'nav_menu_item' === $post->post_type ) {
+			$change += self::snapshot_menu_item( $post );
+		}
+		$this->context->add_change( $change );
+	}
+
+	/**
+	 * A menu item as it is: its post fields, custom fields and the menu it is in.
+	 *
+	 * @param \WP_Post $post The menu item.
+	 * @return array menu_item (packed), or skipped with the reason it was not kept.
+	 */
+	private static function snapshot_menu_item( $post ): array {
+		$meta = array();
+		foreach ( array_keys( (array) get_post_meta( $post->ID ) ) as $key ) {
+			if ( ! self::meta_untracked( (string) $key ) ) {
+				$meta[ (string) $key ] = array_values( (array) get_post_meta( $post->ID, (string) $key, false ) );
+			}
+		}
+
+		$menus    = wp_get_object_terms( $post->ID, 'nav_menu', array( 'fields' => 'tt_ids' ) );
+		$snapshot = array(
+			'post'  => array_intersect_key( get_object_vars( $post ), array_flip( array( 'post_title', 'post_content', 'post_excerpt', 'post_status', 'post_author', 'post_date', 'post_date_gmt', 'post_parent', 'menu_order' ) ) ),
+			'meta'  => $meta,
+			'menus' => is_array( $menus ) ? array_map( 'intval', $menus ) : array(),
+		);
+
+		$why = self::unrecordable( 'menu_item', $snapshot );
+
+		return '' !== $why ? array( 'skipped' => $why ) : array( 'menu_item' => self::pack( $snapshot ) );
 	}
 
 	/**
@@ -590,6 +619,11 @@ final class Changes implements Service {
 			'post_content' => (string) $post->post_content,
 			'post_excerpt' => (string) $post->post_excerpt,
 		);
+		if ( 'nav_menu_item' === $post->post_type ) {
+			// Where the item sits in its menu.
+			$fields['menu_order']  = (int) $post->menu_order;
+			$fields['post_parent'] = (int) $post->post_parent;
+		}
 
 		return strlen( (string) wp_json_encode( $fields ) ) <= Settings::payload_limit( 'input' ) * 4 ? $fields : null;
 	}
