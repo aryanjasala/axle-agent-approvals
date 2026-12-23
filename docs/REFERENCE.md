@@ -1,6 +1,6 @@
 # Reference
 
-Axle Agent Approvals governs agents. It holds, refuses and logs the calls agents make through abilities and the REST API, and it adds no way in of its own: it registers no abilities and no REST routes. Approving, rejecting, rolling back and changing policies happen in wp-admin, by a signed-in person with the capability and a nonce, or with WP-CLI on the server.
+Axle Agent Approvals governs agents. It holds, refuses and logs the calls agents make through abilities and the REST API, and it adds no way in of its own: it registers no REST routes, and one read-only ability, described under Deciding a call. Approving, rejecting, rolling back and changing policies happen in wp-admin, by a signed-in person with the capability and a nonce, or with WP-CLI on the server.
 
 ## Agent calls
 
@@ -59,7 +59,7 @@ Rules are saved under **Tools > AI Agents > Policies** or with `wp axle-agent-ap
 
 When you create an application password on your profile, **What may this agent do?** offers a preset: **Reader** (every write refused), **Content editor** (changes to users, plugins, themes and settings refused, every other write waits for approval) and **Shop only** (writes to `/wp/v2/` refused, deletes under `/wc/` wait). The choice adds rules of the agent scope for that password's UUID, shown on the Policies tab, and they are removed when the password is revoked. The same choice is the `axle_agent_approvals_preset` parameter of the REST request that creates a password, so scripts can send it too, and `wp axle-agent-approvals apply-preset <uuid> <preset>` adds it to a password that exists.
 
-Presets only deny or hold, never allow, so one can never loosen the site's policy. They match REST routes and abilities run over REST by method and route; an ability run through MCP has no HTTP method, so a preset that matches on a method does not reach it. Add rules by ability name for those.
+Presets only deny or hold, never allow, so one can never loosen the site's policy. They match REST routes and abilities run over REST by method and route; an ability run through MCP has no HTTP method, so a preset that matches on a method does not reach it. Add rules by ability name for those. A password with rules of its own cannot sign in over XML-RPC.
 
 ### Abilities and REST routes
 
@@ -89,7 +89,8 @@ A site is never left without an approver. If something takes `axle_agent_approva
 
 - **Approve and run** runs the call right away as the user the agent signed in as: the current user is switched for the call and back after. Abilities run through the Abilities API again, so their checks still apply. REST calls are sent again with `rest_do_request()`. The request becomes `executed`, or `failed` with the error, and stores the result.
 - **Run in rehearsal** runs the call for real as the agent's user, with its database writes inside a transaction that is always rolled back, and shows what it did: the tables and how many rows it inserted, updated and deleted, the settings and posts it wrote, and the web requests and emails it tried to send. The request stays waiting. See [Rehearsal](#rehearsal).
-- **Approve in part**: when the preview lists more than one field that comes from its own input key (REST writes to posts, terms, users, settings and plugins, and abilities whose preview gives a `key`), each field has an **Allow** box. Untick the ones to leave out and the call runs with the rest. The fields left out are removed from the input, the call must still pass its own input check without them (otherwise nothing runs), the request's reason says `Approved without: ...`, and the whole of what was asked stays in the stored input. Nothing ticked is an error, not an approval of everything. In WP-CLI, `approve <id> --only=title,excerpt`.
+- **Approve in part**: when the preview lists more than one field that comes from its own input key (REST writes to posts, terms, users, settings and plugins, and abilities whose preview gives a `key`; an ability whose preview names fewer than two keys lists its top-level input fields instead), each field has an **Allow** box. Untick the ones to leave out and the call runs with the rest. The fields left out are removed from the input, the call must still pass its own input check without them (otherwise nothing runs), the request's reason says `Approved without: ...`, and the whole of what was asked stays in the stored input. Nothing ticked is an error, not an approval of everything. In WP-CLI, `approve <id> --only=title,excerpt`.
+- **Telling the agent**: on WordPress 6.9 and later, the read-only ability `axle-agent-approvals/get-decision` takes `request_id` and returns `status`, `reason` and `left_out` (the input keys that did not run). Only the agent that made the request can read it, and the held message names the ability.
 - **Reject** stores your reason, which the agent sees.
 - A request nobody decides **expires** after a day.
 
@@ -224,6 +225,7 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_policy` | filter | `( array $decision, array $call, array $identity )`. The final decision: `action` (`allow`, `deny`, `require_approval`), `reason`, `rule`. Invalid actions are ignored, and a pause still refuses writes |
 | `axle_agent_approvals_default_rules` | filter | `( array $defaults )`. Action per kind: `readonly`, `write`, `destructive`. Invalid values keep the setting |
 | `axle_agent_approvals_credential_presets` | filter | `( array $presets )`. The presets offered when an application password is created: `label`, `description` and `rules` (`pattern`, `action`). Only `deny` and `require_approval` are kept. Default reader, drafts and shop |
+| `axle_agent_approvals_allow_xmlrpc` | filter | `( bool $allow, array $item, WP_User $user )`. Whether an application password with a preset or deny rules may sign in over XML-RPC, where its rules are not applied. Default false |
 | `axle_agent_approvals_rules` | filter | `( array[] $rules )`. Add rules in code: `scope`, `subject`, `pattern`, `action`. Invalid rules are dropped |
 | `axle_agent_approvals_simulation_days` | filter | `( int $days )`. Days of history a simulation replays. Default 30, 1 to 365 |
 | `axle_agent_approvals_simulation_max_calls` | filter | `( int $calls )`. Most logged calls one replay reads, the newest kept. Default 20000, 100 to 200000 |
@@ -303,6 +305,7 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_request_rehearsed` | action | `( array $request, array $report )`. A held request was rehearsed and rolled back. `$report`: `status`, `code`, `result`, `tables`, `options`, `posts`, `http`, `mail`, `neutralised`, `duration_ms`, `notes` |
 | `axle_agent_approvals_preset_applied` | action | `( string $uuid, string $preset, array $rules )`. A preset's rules were saved for an application password |
 | `axle_agent_approvals_preset_forgotten` | action | `( string $uuid, int $removed )`. The rules of a revoked application password were removed |
+| `axle_agent_approvals_xmlrpc_refused` | action | `( array $item, WP_User $user )`. An XML-RPC sign-in with an application password was refused |
 | `axle_agent_approvals_request_partly_approved` | action | `( array $request, int $approver_id, string[] $left_out )`. A request was approved in part, before it runs with the allowed fields only. `$request['input']` is what will run |
 | `axle_agent_approvals_request_approved` | action | `( array $request, int $approver_id )`. Before an approved call runs |
 | `axle_agent_approvals_request_rejected` | action | `( array $request, int $approver_id, string $reason )`. A held call was rejected |
@@ -483,7 +486,7 @@ The log and the queue hold user IDs, IP addresses and what agents sent, which ca
 
 ## Limits
 
-- XML-RPC calls with an application password are not checked. Agents use the REST API and the Abilities API.
+- XML-RPC calls are not checked against the policy. An application password with a preset, or with its own deny or approval rules, is refused at XML-RPC sign-in; one without rules of its own works there and is not logged. Agents use the REST API and the Abilities API.
 - Agents that sign in some other way, such as a JWT or OAuth plugin, are not recognised by default. Mark their requests with `axle_agent_approvals_is_agent_request`.
 - Undoing one change in the editor works on the latest agent change to a post. When a person saved the post since, it warns first, and **Undo anyway** keeps what they saved in the revisions.
 - Posts, settings, custom fields and term lists can be rolled back here. Users, deleted menus, plugins and anything else deleted permanently are listed as not reversible, and a setting that looks like a secret is not recorded.

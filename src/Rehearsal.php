@@ -135,7 +135,7 @@ final class Rehearsal {
 		if ( 'rest' === ( $request['source'] ?? '' ) ) {
 			$route  = (string) ( $request['target'] ?? '' );
 			$method = strtoupper( (string) ( $request['method'] ?? '' ) );
-			$unsafe = (bool) preg_match( '#^/wp/v2/(plugins|themes)(/|$)#', $route ) || ( 'GET' !== $method && (bool) preg_match( '#^/wp/v2/media(/|$)#', $route ) );
+			$unsafe = (bool) preg_match( '#^/wp/v2/(plugins|themes)(/|$)#i', $route ) || ( 'GET' !== $method && (bool) preg_match( '#^/wp/v2/media(/|$)#i', $route ) );
 		}
 
 		/**

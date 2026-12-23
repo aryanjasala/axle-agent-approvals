@@ -273,7 +273,6 @@ final class DryRunTest extends AgentTestCase {
 	}
 
 	public function test_users(): void {
-		Functions\when( 'get_edit_user_link' )->justReturn( 'https://example.com/user' );
 
 		$edit = $this->dry->preview(
 			$this->rest(

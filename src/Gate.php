@@ -399,6 +399,11 @@ final class Gate {
 			$id
 		);
 
+		if ( function_exists( 'wp_register_ability' ) ) {
+			/* translators: 1: ability name, 2: request ID. */
+			$message .= ' ' . sprintf( __( 'To learn what was decided, and whether any part was left out, run the ability %1$s with request_id %2$d.', 'axle-agent-approvals' ), Abilities::DECISION, $id );
+		}
+
 		/**
 		 * Filters the message an agent gets when its call is held for approval.
 		 *

@@ -11,6 +11,7 @@ use AryanX\Axle\AgentApprovals\Admin\Page;
 use AryanX\Axle\AgentApprovals\Cli\Command;
 use AryanX\Axle\AgentApprovals\Guards\AbilityGuard;
 use AryanX\Axle\AgentApprovals\Guards\RestGuard;
+use AryanX\Axle\AgentApprovals\Guards\XmlRpcGuard;
 use AryanX\Axle\AgentApprovals\Health\SiteHealth;
 
 defined( 'ABSPATH' ) || exit;
@@ -240,6 +241,7 @@ final class Plugin {
 			new Changes( $this->context ),
 			new AbilityGuard( $this->gate, $this->context ),
 			new RestGuard( $this->gate ),
+			new XmlRpcGuard( $this->settings ),
 			$this->notifier,
 			new Preferences(),
 			new Presets( $this->settings ),
@@ -249,6 +251,7 @@ final class Plugin {
 			new SiteHealth( $this->settings, $this->requests ),
 			$this->post_index,
 			$this->editor,
+			new Abilities( $this->requests, $this->classifier ),
 			new SessionSignals( $this->approvals ),
 		);
 
