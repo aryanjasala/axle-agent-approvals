@@ -1,6 +1,6 @@
 === Axle Agent Approvals ===
 Contributors: aryanjasala
-Tags: ai, mcp, approval, audit log, security
+Tags: ai agent, mcp, approval, audit log, security
 Requires at least: 6.9
 Tested up to: 7.2
 Requires PHP: 7.4
@@ -8,19 +8,19 @@ Stable tag: 1.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Hold risky AI agent actions until a person approves them, see what they would change, and roll back an agent's session.
+An AI agent is about to delete something? Hold the call until a person approves it, preview the change, and roll back edits.
 
 == Description ==
 
-AI agents now work on WordPress sites through the Abilities API, the MCP adapter and application passwords. You can already limit which abilities an agent may call. Axle Agent Approvals adds a person in the loop: it stops a risky call before it runs, shows what it would change, and lets you undo what an agent did in a session.
+AI agents now work on WordPress sites through the Abilities API, the MCP adapter and application passwords. You can already limit which abilities an agent may call. Axle Agent Approvals adds a person in the loop: it stops a risky call before it runs, shows what it would change, and lets you roll back the posts, settings, custom fields and term lists an agent changed in a session.
 
-It governs agents: it only holds, refuses and records what they do. It adds no REST routes and no other way into your site, only one read-only ability that tells an agent what was decided about its own held calls. Approving, rejecting, rolling back and changing policies happen in wp-admin, by a signed-in person with the right capability, or with WP-CLI on the server.
+It governs agents: it only holds, refuses and records what they do, and it refuses application passwords over XML-RPC, where it cannot do that, unless you allow them. It adds no REST routes and no other way into your site, only one read-only ability that tells an agent what was decided about its own held calls. Approving, rejecting, rolling back and changing policies happen in wp-admin, by a signed-in person with the right capability, or with WP-CLI on the server.
 
 **Set it up from scratch:**
 
 1. Install and activate the plugin. Administrators get the approver capability (`axle_agent_approvals_approve`), and the plugin adds Tools > AI Agents.
 2. Give each AI agent its own application password under Users > Profile > Application Passwords, or connect it through the MCP adapter plugin. Each application password counts as its own agent.
-3. Open Tools > AI Agents > Policies. By default, read-only calls run, writes run and are logged, and destructive calls wait for approval. A new site also starts with rules that hold plugin, theme, user, application password and settings changes made by an agent. They are ordinary rules: edit or remove them. Add rules for an agent, a user, a role or every agent, and use **Try this policy** to see what they would have done to past calls before you save them.
+3. Open Tools > AI Agents > Policies. By default, read-only calls run, writes run and are logged, and destructive calls and abilities that do not say whether they read or change data wait for approval. A new site also starts with rules that hold plugin, theme, user, application password and settings changes made by an agent. They are ordinary rules: edit or remove them. Add rules for an agent, a user, a role or every agent, and use **Try this policy** to see what they would have done to past calls before you save them.
 4. Under **Notifications and webhook** on the same tab, choose whether approvers get an email and a count in the toolbar, and set a webhook address if you want a message in Slack or another tool. Both are optional.
 5. When a call is held, open it from the email, the toolbar or Tools > AI Agents, read the preview of what it would change, and approve or reject it.
 
@@ -33,12 +33,13 @@ It governs agents: it only holds, refuses and records what they do. It adds no R
 **Knows which calls are agents:**
 
 * Calls through the MCP adapter (over HTTP or `wp mcp-adapter serve`), and any REST request signed in with an application password, the Abilities REST API included.
+* Application passwords are refused over XML-RPC by default, because calls made there cannot be held, logged or paused. A setting allows passwords without rules of their own again.
 * Each application password is its own agent, so "Shop assistant" and "Content assistant" get their own rules, limits and log.
 * A person in wp-admin is not an agent, even when a screen of another plugin runs abilities in the browser. Those calls run straight away.
 
 **Holds risky calls for approval:**
 
-* By default, read-only calls run, writes run and are logged, and destructive calls (abilities marked destructive, REST DELETE) wait for approval.
+* By default, read-only calls run, writes run and are logged, and destructive calls (abilities marked destructive, REST DELETE) and abilities that do not say whether they read or change data wait for approval.
 * A held call gets HTTP 202, a request ID and a message that a person will review it. Nothing changes until a person approves it.
 * Approvers get an email and a webhook message if you set one, and see the call under Tools > AI Agents with a **dry-run preview**: each field before and after, for posts, pages, terms, users, settings and plugins. Abilities can add their own preview; the rest show what the ability says it does.
 * Approve runs the call as the user the agent signed in as. The agent can read what you decided, with your reason, through the `axle-agent-approvals/get-decision` ability (WordPress 6.9 and later). Requests nobody decides expire after a day.
@@ -49,16 +50,16 @@ It governs agents: it only holds, refuses and records what they do. It adds no R
 **Policies:**
 
 * Rules per agent, per user, per role or for every agent, on ability names and REST routes with `*` patterns: allow, deny or hold for approval.
-* A rate limit per agent (60 calls a minute by default, with a `Retry-After` header) and a **Pause** button that refuses every agent write at once, while reads keep working.
+* A rate limit per agent (60 calls a minute by default, with a `Retry-After` header) and a **Pause** button that refuses agent writes through abilities and the REST API, while read-only calls keep working. An ability that does not say it is read-only counts as a write. A person can still approve a held call while agents are paused, and XML-RPC calls, if you allowed them, are not paused.
 
 **Audit log and rollback:**
 
-* Every agent call: who, what, the input (with passwords, tokens and keys removed), the outcome and how long it took. Calls another plugin refused, such as Axle Read-Only Mode during a freeze, are in the log too.
-* Calls are grouped into sessions. **Roll back session** restores each post the agent edited to the revision saved before its first change and moves posts it created to the trash, after showing you the plan. It also puts menu items back, including deleted ones, and puts back the settings, custom fields and term lists the agent changed, listing each old value first, and **Put the agent's version back** undoes that step. Other changes are listed as not reversible here.
+* Agent calls through abilities, MCP and the REST API: who, what, the input (with passwords, tokens and keys removed), the outcome and, for calls that ran, how long it took. Calls another plugin refused at the ability or REST request, such as Axle Read-Only Mode during a freeze, are in the log too. A call WordPress refuses on its own permission or input check may leave no entry, listing abilities over REST is not logged, and neither are XML-RPC calls.
+* Calls are grouped into sessions. **Roll back session** restores each post the agent edited to how it was before the first change (its revision, or a saved copy of title, content and excerpt for types without revisions) and moves posts it created to the trash, after showing you the plan. It also puts menu items back, including deleted ones, and puts back the settings, custom fields and term lists the agent changed, listing each old value first, and **Put the agent's version back** undoes that step. Other changes are listed as not reversible here.
 
 **Agent changes, in the editor:**
 
-* Open a post an agent changed and the sidebar says "Content assistant changed this 2 hours ago", with **View changes** (each field before and after) and **Undo this change**. It undoes this post only, not the whole session.
+* Open a post an agent changed in the block editor and the sidebar says "Content assistant changed this 2 hours ago", with **View changes** (each field before and after) and **Undo this change**. It undoes this post only, not the whole session.
 * If a person saved the post since, it warns first, and **Undo anyway** is a second, explicit click. What the post is now stays in its revisions, so the undo can be undone.
 * When a request is held on the post, approvers see it there with **Approve** and **Reject**.
 * The panel is only for people who can edit the post. Nobody sees a change, an agent or a held request on something they could not edit themselves.
@@ -125,9 +126,33 @@ The log and the queue hold user IDs, IP addresses and what agents sent. Inputs a
 
 = For developers =
 
-Every default, limit, list and message has a filter, and every decision fires an action. The final decision for each call goes through `axle_agent_approvals_policy`, and abilities supply their dry-run preview through `axle_agent_approvals_dry_run`. The full list is in [the reference](https://github.com/aryanjasala/axle-agent-approvals/blob/main/docs/REFERENCE.md).
+Defaults, limits, lists and messages have filters, and decisions fire actions. The final decision for each call goes through `axle_agent_approvals_policy`, and abilities supply their dry-run preview through `axle_agent_approvals_dry_run`. The full list is in [the reference](https://github.com/aryanjasala/axle-agent-approvals/blob/main/docs/REFERENCE.md).
 
 == Frequently Asked Questions ==
+
+= Can a person confirm destructive actions before they run? =
+
+Yes. By default, abilities marked destructive and REST DELETE requests are held, and so are abilities that do not say whether they read or change data. The agent gets a request ID, and nothing changes until a person with approval rights (administrators by default) approves it in wp-admin, or someone runs the approval with WP-CLI. An agent cannot approve through REST or MCP, so do not give it WP-CLI access. Calls over XML-RPC cannot be held, which is why application passwords are refused there by default.
+
+= Can I see what an agent did, and as which user? =
+
+Yes. Agent calls through the Abilities API, MCP and the REST API are logged with who, what, the input with secret-looking values such as passwords and keys removed, and the outcome, plus the time taken for calls that ran. A call WordPress refuses on its own permission or input check may leave no entry, listing abilities over REST is not logged, and XML-RPC calls are not logged. Entries are kept for 30 days by default.
+
+= Can read-only calls run without asking while writes are checked? =
+
+Yes. By default read-only calls run, writes run and are logged, and destructive calls wait. An ability that says neither waits for approval, and a new site also starts with rules that hold REST changes to plugins, themes, users, application passwords and settings. You can change this per agent, user or role.
+
+= Is every write confirmed and logged? =
+
+No, not every write is held: by default destructive calls and abilities that do not say what they do are held. A new install also starts with rules that hold REST changes to plugins, themes, users, application passwords and settings. Add a rule to hold more. Ability and REST calls are logged, but a call WordPress refuses on its own permission or input check may leave no entry. Application passwords are refused over XML-RPC by default. If you allow them with the XML-RPC setting, those calls are not held, logged or paused.
+
+= Are refused calls recorded too? =
+
+Yes. Calls this plugin refuses are in the log, and so are calls another plugin blocks at the ability or REST request, such as during a Read-Only Mode freeze. A refused XML-RPC sign-in is logged at most once an hour for each application password.
+
+= Does it work with the MCP adapter? =
+
+Yes, over HTTP and `wp mcp-adapter serve`, and it also covers REST calls signed in with an application password. Calls inside an MCP tool call count as agent calls, and without an application password the agent is the user given with `--user`. The adapter is optional. Needs WordPress 6.9 or later.
 
 = What does the agent see when its call is held? =
 
@@ -151,7 +176,7 @@ Posts, pages and other post types: edits go back to the revision saved just befo
 
 = What counts as an agent call? =
 
-Calls through the MCP adapter, over HTTP or `wp mcp-adapter serve`, and REST requests signed in with an application password. A person signed in to wp-admin is not an agent, even when a screen calls the Abilities REST API with the login cookie, so their calls run straight away and are not logged. The `axle_agent_approvals_is_agent_request` filter changes that, for example for agents that sign in through a JWT or OAuth plugin.
+Calls through the MCP adapter, over HTTP or `wp mcp-adapter serve`, and REST requests signed in with an application password. XML-RPC calls are not checked, so application passwords are refused there by default. A person signed in to wp-admin is not an agent, even when a screen calls the Abilities REST API with the login cookie, so their calls run straight away and are not logged. The `axle_agent_approvals_is_agent_request` filter changes that, for example for agents that sign in through a JWT or OAuth plugin.
 
 = Can I undo one post an agent changed, without rolling back the session? =
 
@@ -183,7 +208,7 @@ No. A file cannot wait in the queue and run later, so a held upload is refused w
 
 = Does it slow down people using wp-admin? =
 
-No. Calls from people signed in to wp-admin are not agent calls, so they pass straight through. Agent calls cost one or two small database writes for the log.
+No. Calls from people signed in to wp-admin are not agent calls, so they pass straight through. Agent calls add a few small database queries for the rate limit and the log.
 
 = What if the approver capability is removed from every role? =
 
@@ -192,10 +217,6 @@ Approvals keep working. Administrators (anyone with `manage_options`) approve un
 = Does the plugin add abilities or REST routes that agents can call? =
 
 It registers no REST routes, and one read-only ability, `axle-agent-approvals/get-decision`, which lets an agent read what was decided about a call of its own that was held. Nothing can be approved or changed through it. Apart from that it only checks the abilities and REST routes that WordPress and other plugins already have. The editor panel and the screens under Tools > AI Agents work through wp-admin with your login and a nonce, which an application password or MCP cannot use.
-
-= Does it work with the MCP adapter's STDIO server? =
-
-Yes. Calls inside an MCP tool call count as agent calls, so `wp mcp-adapter serve` is covered. Without an application password, the agent is the user given with `--user`.
 
 = Can I approve from the email or the Slack message? =
 
@@ -221,7 +242,7 @@ Yes, per site. Each site has its own policies, queue and log.
 
 1. The approval queue: agent calls waiting for a person, with what each would do.
 2. A held request with its dry-run preview and the decision right below it, before approving or rejecting it.
-3. Activity: every agent call and its outcome, with filters.
+3. Activity: agent calls and their outcomes, with filters.
 4. Reviewing an agent session before rolling it back.
 5. Policies: rules per agent, user or role, the defaults, limits, notifications and webhook in their own cards, with Try this policy.
 6. The block editor: "Content assistant changed this", what changed, and Undo this change for this post only.

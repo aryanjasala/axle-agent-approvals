@@ -16,7 +16,7 @@
   <a href="https://github.com/aryanjasala/axle-agent-approvals/actions/workflows/plugin-check.yml"><img src="https://github.com/aryanjasala/axle-agent-approvals/actions/workflows/plugin-check.yml/badge.svg" alt="Plugin Check"></a>
 </p>
 
-<p align="center">Hold risky AI agent actions until a person approves them, see what they would change, and roll back an agent's session.</p>
+<p align="center">An AI agent is about to delete something? Hold the call until a person approves it, preview the change, and roll back edits.</p>
 
 <p align="center">
   <img src=".github/media/demo.gif" alt="An agent's page edit held for approval: the waiting count, the before and after preview, Approve and run, and the activity log" width="880">
@@ -24,7 +24,7 @@
 
 ---
 
-AI agents now work on WordPress through the Abilities API, the MCP adapter and application passwords. You can already limit which abilities an agent may call. Axle Agent Approvals adds a person in the loop: it holds risky agent calls until someone approves them, shows what each one would change, logs every call, and rolls back what an agent did in a session.
+AI agents now work on WordPress through the Abilities API, the MCP adapter and application passwords. You can already limit which abilities an agent may call. Axle Agent Approvals adds a person in the loop: it holds risky agent calls until someone approves them, shows what each one would change, logs what agents call, and rolls back what an agent did in a session.
 
 It governs agents and adds no way in: no REST routes of its own, and one read-only ability that tells an agent what was decided about its own held calls. Approving, rejecting, rolling back and changing policies happen in wp-admin, by a signed-in person with the capability, or with WP-CLI on the server.
 
@@ -43,8 +43,8 @@ It governs agents and adds no way in: no REST routes of its own, and one read-on
 - One agent per purpose: pick a preset (reader, content editor, shop only) when you create an application password, and its rules go when the password is revoked
 - Policies per agent, user, role or for every agent, with `*` patterns on abilities and REST routes: allow, deny or hold for approval
 - Abilities that do not say whether they read or change data, which most third-party abilities do not, wait for approval by default, with their own row under "When no rule matches"
-- Rate limit per agent with a `Retry-After` header, and a **Pause** button that refuses every agent write while reads keep working
-- Audit log of every call with the input (secrets removed), outcome and timing, grouped into sessions. Calls another plugin refused, such as Axle Read-Only Mode during a freeze, are in it too
+- Rate limit per agent with a `Retry-After` header, and a **Pause** button that refuses agent writes through abilities and the REST API while read-only calls keep working
+- Audit log of agent calls with the input (secrets removed), outcome and timing, grouped into sessions. Calls another plugin refused, such as Axle Read-Only Mode during a freeze, are in it too
 - Roll back a session: edited posts go back to the revision saved before the agent touched them, created posts go to the trash, after a preview, with the settings, custom fields and term lists it changed put back too and a button to undo that. A post a person saved after the agent did is left alone unless you tick it
 - Agent changes in the editor: open a post an agent changed and the sidebar says "Content assistant changed this 2 hours ago", shows what changed field by field, and offers **Undo this change** for this post only, not the whole session. It warns first when a person saved the post since, and keeps the version it replaces in the revisions. An approver sees a request held on the post with **Approve** and **Reject** right there. Nothing is shown for a post the person cannot edit
 - Revoked credentials: an approved call runs as the agent's user, so a request made with an application password that was revoked since is refused and ends. When a person reports a sign-in that was not theirs, or signs out everywhere, in Axle Sessions, the requests their application passwords still hold expire
@@ -98,7 +98,7 @@ wp axle-agent-approvals rollback 6f0c2f8e-0a3e-4f53-9d1c-0d6a1f1c4b8a --dry-run
     <td width="50%" valign="top"><img src=".wordpress-org/screenshot-2.png" alt="A held request with its dry-run preview and the decision right below it, before approving or rejecting it"><br><sub>A held request with its dry-run preview and the decision right below it, before approving or rejecting it</sub></td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src=".wordpress-org/screenshot-3.png" alt="Activity: every agent call and its outcome, with filters"><br><sub>Activity: every agent call and its outcome, with filters</sub></td>
+    <td width="50%" valign="top"><img src=".wordpress-org/screenshot-3.png" alt="Activity: agent calls and their outcomes, with filters"><br><sub>Activity: agent calls and their outcomes, with filters</sub></td>
     <td width="50%" valign="top"><img src=".wordpress-org/screenshot-4.png" alt="Reviewing an agent session before rolling it back"><br><sub>Reviewing an agent session before rolling it back</sub></td>
   </tr>
   <tr>
