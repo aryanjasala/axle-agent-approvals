@@ -135,7 +135,7 @@ An error with the code `axle_agent_approvals_pending`, HTTP status 202, the requ
 
 = What does Run in rehearsal do? =
 
-It runs the held call for real, as the user the agent signed in as, with its database changes inside a transaction that is always rolled back. You see which tables, settings and posts it wrote, and which web requests and emails it tried to send. Those requests and emails are blocked. Files a call writes and network calls that do not use WordPress are not seen and not stopped, and the report says so. It needs every table to be InnoDB; otherwise the button says why it is not offered. Nothing is kept and the request keeps waiting.
+It runs the held call for real, as the user the agent signed in as, with its database changes inside a transaction that is always rolled back. You see which tables, settings and posts it wrote, which web requests and emails it tried to send, and which files it tried to change through WordPress. Those requests, emails and file changes are blocked. That covers WP_Filesystem, uploads, the image editor and wp_delete_file(). A file a call writes or deletes with plain PHP cannot be caught: that change really happens. Network calls that do not use WordPress are not stopped either. The screen says so before you run it. It needs every table to be InnoDB; otherwise the button says why it is not offered. Nothing is kept and the request keeps waiting.
 
 = Can I approve only some of the fields? =
 
