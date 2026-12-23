@@ -183,7 +183,7 @@ Approvals keep working. Administrators (anyone with `manage_options`) approve un
 
 = Does the plugin add abilities or REST routes that agents can call? =
 
-No. It registers no abilities and no REST routes. It only checks the abilities and REST routes that WordPress and other plugins already have. The editor panel and the screens under Tools > AI Agents work through wp-admin with your login and a nonce, which an application password or MCP cannot use.
+It registers no REST routes, and one read-only ability, `axle-agent-approvals/get-decision`, which lets an agent read what was decided about a call of its own that was held. Nothing can be approved or changed through it. Apart from that it only checks the abilities and REST routes that WordPress and other plugins already have. The editor panel and the screens under Tools > AI Agents work through wp-admin with your login and a nonce, which an application password or MCP cannot use.
 
 = Does it work with the MCP adapter's STDIO server? =
 
