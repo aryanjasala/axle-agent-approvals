@@ -311,8 +311,8 @@ final class Command {
 		}
 
 		if ( Requests::FAILED === $result['status'] ) {
-			\WP_CLI::warning( sprintf( 'Request %d was approved, but the call failed: %s', (int) $result['id'], (string) $result['result'] ) );
-			return;
+			// error() exits with 1, so a script does not carry on as if the call had run.
+			\WP_CLI::error( sprintf( 'Request %d was approved, but the call failed: %s', (int) $result['id'], (string) $result['result'] ) );
 		}
 
 		\WP_CLI::success( sprintf( 'Request %d was approved and ran%s.', (int) $result['id'], null !== $only && '' !== (string) $result['reason'] ? ' (' . lcfirst( rtrim( (string) $result['reason'], '.' ) ) . ')' : '' ) );
@@ -523,7 +523,11 @@ final class Command {
 
 		\WP_CLI::confirm( 'Roll back these changes?', $assoc_args );
 		$result = $this->rollback->run( $plan, $scope, $include );
-		\WP_CLI::success( sprintf( 'Restored %d, moved to the trash %d, failed %d, skipped %d, left alone because a person saved them since %d, settings, custom fields and term lists put back %d.', $result['restored'], $result['trashed'], $result['failed'], $result['skipped'], $result['edited'], $result['values'] ) );
+		$done   = sprintf( 'Restored %d, moved to the trash %d, failed %d, skipped %d, left alone because a person saved them since %d, settings, custom fields and term lists put back %d.', $result['restored'], $result['trashed'], $result['failed'], $result['skipped'], $result['edited'], $result['values'] );
+		if ( $result['failed'] ) {
+			\WP_CLI::error( $done );
+		}
+		\WP_CLI::success( $done );
 	}
 
 	/**
@@ -557,7 +561,11 @@ final class Command {
 			\WP_CLI::error( $result->get_error_message() );
 		}
 
-		\WP_CLI::success( sprintf( 'Put back %d, failed %d, left alone %d.', $result['restored'], $result['failed'], $result['denied'] ) );
+		$done = sprintf( 'Put back %d, failed %d, left alone %d.', $result['restored'], $result['failed'], $result['denied'] );
+		if ( $result['failed'] ) {
+			\WP_CLI::error( $done );
+		}
+		\WP_CLI::success( $done );
 	}
 
 	/**
