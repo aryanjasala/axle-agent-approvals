@@ -55,6 +55,7 @@ final class Rollback {
 		$last  = array();
 		$first = array();
 		$final = array();
+		$gone  = array();
 
 		foreach ( $rows as $row ) {
 			if ( ! empty( $row['rolled_back'] ) || 'readonly' === $row['kind'] || ! in_array( $row['decision'], array( 'allowed', 'executed' ), true ) ) {
@@ -96,6 +97,10 @@ final class Rollback {
 				if ( ! $post_id ) {
 					continue;
 				}
+				if ( 'deleted' === ( $change['action'] ?? '' ) && ! empty( $change['menu_item'] ) ) {
+					$gone[ $post_id ] = $change;
+					continue;
+				}
 				if ( 'deleted' === ( $change['action'] ?? '' ) ) {
 					$other[] = array(
 						'target'  => (string) $row['target'],
@@ -115,6 +120,22 @@ final class Rollback {
 			}
 		}
 
+		// A deleted menu item is created again, unless the session is what created it.
+		foreach ( $gone as $post_id => $change ) {
+			if ( 'created' === ( $posts[ $post_id ]['action'] ?? '' ) ) {
+				unset( $posts[ $post_id ] );
+			} else {
+				$posts[ $post_id ] = self::earliest_menu_item( $change, $posts[ $post_id ] ?? array(), $first, (int) $post_id );
+			}
+		}
+		// Its custom fields and menu go back with the item itself, or leave with it.
+		foreach ( $first as $ref => $change ) {
+			$post_id = (int) ( $change['object_id'] ?? 0 );
+			if ( isset( $gone[ $post_id ] ) || ( 'nav_menu_item' === ( $posts[ $post_id ]['post_type'] ?? '' ) && 'created' === $posts[ $post_id ]['action'] ) ) {
+				unset( $first[ $ref ] );
+			}
+		}
+
 		$data = array();
 		foreach ( $first as $ref => $change ) {
 			if ( ! empty( $change['skipped'] ) ) {
@@ -131,7 +152,7 @@ final class Rollback {
 
 		$items = array();
 		foreach ( $posts as $post_id => $change ) {
-			$item = $this->item( (int) $post_id, $change );
+			$item = 'deleted' === $change['action'] ? self::menu_item( (int) $post_id, $change ) : $this->item( (int) $post_id, $change );
 			$post = $item['possible'] ? get_post( (int) $post_id ) : null;
 			if ( $post && isset( $last[ $post_id ] ) && self::edited_since( $post, $last[ $post_id ] ) ) {
 				$item['edited'] = true;
@@ -146,6 +167,152 @@ final class Rollback {
 			'other' => $other,
 			'rows'  => $ids,
 		);
+	}
+
+	/**
+	 * A deleted menu item as it was before the session, not as it was when deleted:
+	 * earlier changes of the same session to its fields, custom fields and menu are undone on it.
+	 *
+	 * @param array $deleted The record of the delete.
+	 * @param array $updated The earliest record of an update of the item, or empty.
+	 * @param array $first   Earliest records of custom fields and term lists, by reference.
+	 * @param int   $post_id The item.
+	 * @return array The record of the delete, with the snapshot adjusted.
+	 */
+	private static function earliest_menu_item( array $deleted, array $updated, array $first, int $post_id ): array {
+		$kept = Changes::unpack( (string) $deleted['menu_item'] );
+		if ( ! $kept['ok'] || ! is_array( $kept['value'] ) ) {
+			return $deleted;
+		}
+
+		$snapshot         = $kept['value'];
+		$snapshot['post'] = array_merge( (array) $snapshot['post'], (array) ( $updated['fields'] ?? array() ) );
+		if ( ! empty( $updated['status'] ) ) {
+			$snapshot['post']['post_status'] = $updated['status'];
+		}
+		foreach ( $first as $change ) {
+			if ( (int) ( $change['object_id'] ?? 0 ) !== $post_id || ! empty( $change['skipped'] ) ) {
+				continue;
+			}
+			if ( 'terms' === $change['action'] && 'nav_menu' === $change['taxonomy'] ) {
+				$snapshot['menus'] = array_map( 'intval', (array) $change['old'] );
+			} elseif ( 'meta' === $change['action'] ) {
+				$old = Changes::unpack( (string) ( $change['old'] ?? '' ) );
+				if ( empty( $change['existed'] ) ) {
+					unset( $snapshot['meta'][ $change['key'] ] );
+				} elseif ( $old['ok'] ) {
+					$snapshot['meta'][ $change['key'] ] = (array) $old['value'];
+				}
+			}
+		}
+		$deleted['menu_item'] = Changes::pack( $snapshot );
+
+		return $deleted;
+	}
+
+	/**
+	 * A deleted menu item in the plan.
+	 *
+	 * @param int   $post_id The item.
+	 * @param array $change  The record of the delete.
+	 * @return array
+	 */
+	private static function menu_item( int $post_id, array $change ): array {
+		$kept     = Changes::unpack( (string) $change['menu_item'] );
+		$snapshot = $kept['ok'] && is_array( $kept['value'] ) ? $kept['value'] : null;
+		$title    = (string) ( $snapshot['post']['post_title'] ?? '' );
+		if ( '' === $title ) {
+			/* translators: %d: post ID. */
+			$title = sprintf( __( 'Menu item #%d', 'axle-agent-approvals' ), $post_id );
+		}
+		$item = array(
+			'post_id'  => $post_id,
+			'title'    => $title,
+			'action'   => 'recreate',
+			'status'   => '',
+			'snapshot' => $snapshot,
+			'possible' => false,
+			'denied'   => false,
+			'edited'   => false,
+			'note'     => '',
+		);
+
+		if ( ! self::may( 'recreate', $post_id ) ) {
+			$item['denied'] = true;
+			/* translators: %d: post ID. */
+			$item['title']    = sprintf( __( 'Post #%d', 'axle-agent-approvals' ), $post_id );
+			$item['snapshot'] = null;
+			$item['note']     = __( 'You are not allowed to change menus, so it stays deleted.', 'axle-agent-approvals' );
+		} elseif ( get_post( $post_id ) ) {
+			$item['note'] = __( 'It exists again, so it is left alone.', 'axle-agent-approvals' );
+		} elseif ( null === $snapshot ) {
+			$item['note'] = __( 'Nothing was saved to restore from.', 'axle-agent-approvals' );
+		} elseif ( $snapshot['menus'] && count( self::menu_ids( (array) $snapshot['menus'] ) ) < count( (array) $snapshot['menus'] ) ) {
+			$item['note'] = __( 'The menu it was in no longer exists.', 'axle-agent-approvals' );
+		} else {
+			$item['possible'] = true;
+			$item['note']     = __( 'Deleted by the agent. It is created again with the same ID, in the menu it was in.', 'axle-agent-approvals' );
+		}
+
+		return $item;
+	}
+
+	/**
+	 * The menus that still exist among some term taxonomy IDs.
+	 *
+	 * @param int[] $tt_ids Term taxonomy IDs.
+	 * @return int[] Term IDs.
+	 */
+	private static function menu_ids( array $tt_ids ): array {
+		$found = $tt_ids ? get_terms(
+			array(
+				'taxonomy'         => 'nav_menu',
+				'term_taxonomy_id' => array_map( 'intval', $tt_ids ),
+				'hide_empty'       => false,
+				'fields'           => 'ids',
+			)
+		) : array();
+
+		return is_array( $found ) ? array_map( 'intval', $found ) : array();
+	}
+
+	/**
+	 * Creates a deleted menu item again under its old ID.
+	 *
+	 * @param array $item Plan item.
+	 * @return bool
+	 */
+	private static function recreate( array $item ): bool {
+		$post_id  = (int) $item['post_id'];
+		$snapshot = (array) $item['snapshot'];
+		$created  = wp_insert_post(
+			wp_slash(
+				array(
+					'import_id' => $post_id,
+					'post_type' => 'nav_menu_item',
+				) + (array) $snapshot['post']
+			),
+			true
+		);
+		if ( is_wp_error( $created ) ) {
+			return false;
+		}
+		// The links between items use the ID, so an item under another one would be wrong.
+		if ( (int) $created !== $post_id ) {
+			wp_delete_post( (int) $created, true );
+			return false;
+		}
+
+		foreach ( (array) $snapshot['meta'] as $key => $values ) {
+			delete_post_meta( $post_id, (string) $key );
+			foreach ( (array) $values as $value ) {
+				add_post_meta( $post_id, (string) $key, wp_slash( $value ) );
+			}
+		}
+
+		$menus = self::menu_ids( (array) $snapshot['menus'] );
+
+		return ! $menus || ! is_wp_error( wp_set_object_terms( $post_id, $menus, 'nav_menu', false ) );
 	}
 
 	/**
@@ -325,6 +492,12 @@ final class Rollback {
 			return $taxonomy && current_user_can( (string) $taxonomy->cap->assign_terms );
 		}
 
+		// Core marks a menu item's own fields protected and lets whoever edits menus write them.
+		$post = get_post( $post_id );
+		if ( $post && 'nav_menu_item' === ( get_object_vars( $post )['post_type'] ?? '' ) && 0 === strpos( (string) $item['entry']['key'], '_menu_item_' ) ) {
+			return current_user_can( 'edit_theme_options' );
+		}
+
 		// A custom field is put back only if this person could edit that key themselves, so a protected key stays out of reach.
 		return current_user_can( 'edit_post_meta', $post_id, (string) $item['entry']['key'] );
 	}
@@ -373,11 +546,13 @@ final class Rollback {
 			$item['possible'] = false;
 			$item['note']     = __( 'Nothing was saved to restore from.', 'axle-agent-approvals' );
 		} else {
-			$item['note'] = $item['revision_id']
+			$item['note'] = 'nav_menu_item' === $post->post_type
+				? __( 'Puts the title, description and place in the menu back. Its link settings go back only if this plan lists them.', 'axle-agent-approvals' )
+				: ( $item['revision_id']
 				/* translators: %s: post status, such as publish. */
 				? sprintf( __( 'Restores the title, content and excerpt from the revision saved before the agent changed it, with status "%s". Custom fields, categories, tags and the featured image go back only if this plan lists them. The slug and the menu order stay as they are.', 'axle-agent-approvals' ), $item['status'] )
 				/* translators: %s: post status, such as publish. */
-				: sprintf( __( 'Restores the title, content and excerpt saved before the agent changed it, with status "%s". Custom fields, categories, tags and the featured image go back only if this plan lists them.', 'axle-agent-approvals' ), $item['status'] );
+				: sprintf( __( 'Restores the title, content and excerpt saved before the agent changed it, with status "%s". Custom fields, categories, tags and the featured image go back only if this plan lists them.', 'axle-agent-approvals' ), $item['status'] ) );
 		}
 
 		return $item;
@@ -430,6 +605,11 @@ final class Rollback {
 			if ( 'trash' === $item['action'] ) {
 				$done = (bool) wp_trash_post( (int) $item['post_id'] );
 				++$result[ $done ? 'trashed' : 'failed' ];
+				continue;
+			}
+
+			if ( 'recreate' === $item['action'] ) {
+				++$result[ self::recreate( $item ) ? 'restored' : 'failed' ];
 				continue;
 			}
 
@@ -730,6 +910,12 @@ final class Rollback {
 	private static function may( string $action, int $post_id ): bool {
 		if ( ! get_current_user_id() ) {
 			return true;
+		}
+
+		// Menu items are part of the menus, which are managed with the theme options.
+		$post = 'recreate' === $action ? null : get_post( $post_id );
+		if ( 'recreate' === $action || ( $post && 'nav_menu_item' === ( get_object_vars( $post )['post_type'] ?? '' ) ) ) {
+			return current_user_can( 'edit_theme_options' );
 		}
 
 		return current_user_can( 'trash' === $action ? 'delete_post' : 'edit_post', $post_id );
