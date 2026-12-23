@@ -1,5 +1,5 @@
 const { test, expect, wp } = require( './utils' );
-const { one, reset, cleanUp } = require( './utils/agent-client' );
+const { one, reset, installFixture, cleanUp } = require( './utils/agent-client' );
 
 /** Signs in over XML-RPC and returns the response body. */
 async function signIn( context, username, password ) {
@@ -11,6 +11,7 @@ async function signIn( context, username, password ) {
 }
 
 test.describe( 'Axle Agent Approvals: application passwords over XML-RPC', () => {
+	test.beforeAll( () => installFixture() );
 	test.beforeEach( () => reset() );
 	test.afterAll( () => cleanUp() );
 
