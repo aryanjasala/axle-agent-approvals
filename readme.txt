@@ -119,6 +119,7 @@ The log and the queue hold user IDs, IP addresses and what agents sent. Inputs a
 * `wp axle-agent-approvals rollback-undo <session>` puts the agent's version of rolled back settings, custom fields and term lists back.
 * `wp axle-agent-approvals post-changes <post_id>` shows the latest agent change to a post, and `undo-change <post_id> [--force]` undoes it for that post only.
 * `wp axle-agent-approvals simulate --policy=<file> --days=<n>` tries a draft policy on past calls. `evidence <session>` prints signed session evidence to standard output (redirect it to save it), and `verify-evidence <file>` checks it.
+* `wp axle-agent-approvals presets` lists the presets for application passwords, and `apply-preset <uuid> <preset>` adds one to a password.
 * `wp axle-agent-approvals rules`, `add-rule`, `delete-rule`, `settings`, `sessions` and `cleanup` cover the rest.
 
 = For developers =
@@ -158,6 +159,10 @@ Each number counts only the requests that person could open and decide. Having t
 = What happens to a request when its application password is revoked? =
 
 Approving it is refused and the request ends, since the call would run as that user. Rejecting still works. The same happens to the waiting requests of a person who reports a sign-in that was not theirs in Axle Sessions.
+
+= Can I limit one application password to one job? =
+
+Yes. When you create an application password on your profile, **What may this agent do?** offers a preset: reader, content editor or shop only. It adds rules for that password only, shown under Tools > AI Agents > Policies, and removes them when the password is revoked. Presets only refuse or hold, they never allow. Scripts can send the same choice as the `axle_agent_approvals_preset` parameter when they create a password through the REST API.
 
 = Can a call that uploads a file be held? =
 

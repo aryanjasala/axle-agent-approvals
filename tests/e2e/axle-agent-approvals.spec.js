@@ -1074,6 +1074,48 @@ test.describe( 'Axle Agent Approvals', () => {
 		} );
 	} );
 
+	test.describe( 'scoped application passwords', () => {
+		test( 'a preset chosen on the profile adds rules for that password and revoking it removes them', async ( { page } ) => {
+			const rules = () => JSON.parse( wp( 'axle-agent-approvals', 'rules', '--format=json' ) );
+
+			await page.goto( '/wp-admin/profile.php' );
+			await page.locator( '#new_application_password_name' ).fill( 'scoped-reader' );
+			await page.locator( '#axle-agent-approvals-preset' ).selectOption( 'reader' );
+			await page.locator( '#do_new_application_password' ).click();
+			await expect( page.locator( '.new-application-password-notice' ) ).toBeVisible();
+
+			const scoped = rules().filter( ( rule ) => 'agent' === rule.scope );
+			expect( scoped.length ).toBeGreaterThan( 0 );
+			expect( scoped.every( ( rule ) => 'deny' === rule.action ) ).toBe( true );
+			const uuid = scoped[ 0 ].subject;
+
+			// The password cannot write, and the rule is on the Policies tab.
+			await page.goto( `${ SCREEN }&tab=policies` );
+			// The subject is the value of a text field, not text on the page.
+			await expect( page.locator( `.axle-agent-approvals-rules input.axle-agent-approvals-subject[value="${ uuid }"]` ).first() ).toBeVisible();
+
+			page.on( 'dialog', ( dialog ) => dialog.accept() );
+			await page.goto( '/wp-admin/profile.php' );
+			await page.locator( 'tr', { hasText: 'scoped-reader' } ).getByRole( 'button', { name: 'Revoke' } ).click();
+			await expect( page.locator( 'tr', { hasText: 'scoped-reader' } ) ).toHaveCount( 0 );
+			expect( rules().filter( ( rule ) => uuid === rule.subject ) ).toHaveLength( 0 );
+		} );
+
+		test( 'an agent with a reader password is refused a write and can still read', async () => {
+			const bot = await agent( 'reader-bot' );
+			try {
+				wp( 'axle-agent-approvals', 'apply-preset', bot.uuid, 'reader' );
+				const read = await bot.call( 'GET', '/wp/v2/types' );
+				expect( read.status ).toBe( 200 );
+				const write = await bot.call( 'POST', '/wp/v2/posts', { title: 'Not allowed', status: 'draft' } );
+				expect( [ 401, 403 ] ).toContain( write.status );
+				expect( write.body.code ).toBe( 'axle_agent_approvals_denied' );
+			} finally {
+				await bot.context.dispose();
+			}
+		} );
+	} );
+
 	test.describe( 'approving part of a request', () => {
 		test( 'the fields left unticked are not changed, and the request says what was left out', async ( { page } ) => {
 			const id = newPost( 'Partial before', [ '--post_excerpt=Excerpt before' ] );

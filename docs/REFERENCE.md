@@ -55,6 +55,12 @@ Patterns match the ability name or the REST route. `*` matches anything, slashes
 
 Rules are saved under **Tools > AI Agents > Policies** or with `wp axle-agent-approvals add-rule`, and can be added in code with `axle_agent_approvals_rules`.
 
+### One password per purpose
+
+When you create an application password on your profile, **What may this agent do?** offers a preset: **Reader** (every write refused), **Content editor** (changes to users, plugins, themes and settings refused, every other write waits for approval) and **Shop only** (writes to `/wp/v2/` refused, deletes under `/wc/` wait). The choice adds rules of the agent scope for that password's UUID, shown on the Policies tab, and they are removed when the password is revoked. The same choice is the `axle_agent_approvals_preset` parameter of the REST request that creates a password, so scripts can send it too, and `wp axle-agent-approvals apply-preset <uuid> <preset>` adds it to a password that exists.
+
+Presets only deny or hold, never allow, so one can never loosen the site's policy. They match REST routes and abilities run over REST by method and route; an ability run through MCP has no HTTP method, so a preset that matches on a method does not reach it. Add rules by ability name for those.
+
 ### Abilities and REST routes
 
 On WordPress 7.1 and later, abilities are checked in the `wp_pre_execute_ability` filter, before they run. Held calls are only queued when the ability's own input and permission checks would pass, so nothing waits that could never run. On 6.9 and 7.0, which have no such filter, a wrapper around each ability's execute callback checks it, after core's checks. `WP_Filter_Sentinel`, which arrived with the filter, tells the two apart. A REST call is held the same way only when the route's own permission check would let the agent make it: otherwise it is not queued, nobody is emailed, and the agent gets the route's own 401 or 403. A route that does not exist is not held either.
@@ -205,6 +211,7 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_agent_routes` | filter | `( array $routes )`. REST route prefix => label of the routes that make a call an agent call, whoever signs in. Default `/mcp/` |
 | `axle_agent_approvals_policy` | filter | `( array $decision, array $call, array $identity )`. The final decision: `action` (`allow`, `deny`, `require_approval`), `reason`, `rule`. Invalid actions are ignored, and a pause still refuses writes |
 | `axle_agent_approvals_default_rules` | filter | `( array $defaults )`. Action per kind: `readonly`, `write`, `destructive`. Invalid values keep the setting |
+| `axle_agent_approvals_credential_presets` | filter | `( array $presets )`. The presets offered when an application password is created: `label`, `description` and `rules` (`pattern`, `action`). Only `deny` and `require_approval` are kept. Default reader, drafts and shop |
 | `axle_agent_approvals_rules` | filter | `( array[] $rules )`. Add rules in code: `scope`, `subject`, `pattern`, `action`. Invalid rules are dropped |
 | `axle_agent_approvals_simulation_days` | filter | `( int $days )`. Days of history a simulation replays. Default 30, 1 to 365 |
 | `axle_agent_approvals_simulation_max_calls` | filter | `( int $calls )`. Most logged calls one replay reads, the newest kept. Default 20000, 100 to 200000 |
@@ -278,6 +285,8 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_call_denied` | action | `( array $call, array $identity, array $decision )`. A call was refused by a rule, the pause or the rate limit |
 | `axle_agent_approvals_call_refused` | action | `( array $call, array $identity, WP_Error $error )`. Another plugin refused an agent call before it ran, such as Axle Read-Only Mode during a freeze |
 | `axle_agent_approvals_request_held` | action | `( array $request, array $call, array $decision )`. A call was held for approval |
+| `axle_agent_approvals_preset_applied` | action | `( string $uuid, string $preset, array $rules )`. A preset's rules were saved for an application password |
+| `axle_agent_approvals_preset_forgotten` | action | `( string $uuid, int $removed )`. The rules of a revoked application password were removed |
 | `axle_agent_approvals_request_partly_approved` | action | `( array $request, int $approver_id, string[] $left_out )`. A request was approved in part, before it runs with the allowed fields only. `$request['input']` is what will run |
 | `axle_agent_approvals_request_approved` | action | `( array $request, int $approver_id )`. Before an approved call runs |
 | `axle_agent_approvals_request_rejected` | action | `( array $request, int $approver_id, string $reason )`. A held call was rejected |
@@ -361,6 +370,8 @@ wp axle-agent-approvals undo-change <post_id> [--force] [--yes]       # undo it 
 wp axle-agent-approvals pause
 wp axle-agent-approvals resume
 wp axle-agent-approvals status [--format=<format>]
+wp axle-agent-approvals presets [--format=<format>]
+wp axle-agent-approvals apply-preset <uuid> <preset>
 wp axle-agent-approvals rules [--format=<format>]
 wp axle-agent-approvals add-rule <pattern> <allow|deny|require_approval> [--scope=default|agent|user|role] [--subject=<subject>]
 wp axle-agent-approvals delete-rule <id>
