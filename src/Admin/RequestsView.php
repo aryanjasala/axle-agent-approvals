@@ -187,6 +187,7 @@ final class RequestsView {
 			// Fields an approver may allow one by one: only on a request this person can decide.
 			$partial = $pending && current_user_can( Notifier::capability() ) ? Approvals::partial_fields( $row ) : array();
 			$this->render_preview( $preview, $pending, array_keys( $partial ) );
+			$this->render_input_fields( array_diff_key( $partial, array_flip( self::row_keys( $preview ) ) ), (string) $row['input'] );
 			echo '</div>';
 
 			// Folded on phones and wherever the preview already says what changes; open when there is no preview to read instead.
@@ -366,7 +367,7 @@ final class RequestsView {
 			return;
 		}
 
-		if ( $allowable ) {
+		if ( array_intersect( self::row_keys( $preview ), $allowable ) ) {
 			echo '<p class="description">' . esc_html__( 'Untick a field to leave it out. The call then runs with the fields that stay ticked, and the request records what was left out.', 'axle-agent-approvals' ) . '</p>';
 		}
 
@@ -390,6 +391,45 @@ final class RequestsView {
 				'' === $after ? '<em>' . esc_html__( 'empty', 'axle-agent-approvals' ) . '</em>' : esc_html( $after ),
 				esc_attr__( 'Before', 'axle-agent-approvals' ),
 				esc_attr__( 'After', 'axle-agent-approvals' )
+			);
+		}
+		echo '</div>';
+	}
+
+	/**
+	 * The input keys the preview's rows name.
+	 *
+	 * @param array $preview Stored preview.
+	 * @return string[]
+	 */
+	private static function row_keys( array $preview ): array {
+		return array_map( 'strval', array_column( isset( $preview['changes'] ) && is_array( $preview['changes'] ) ? $preview['changes'] : array(), 'key' ) );
+	}
+
+	/**
+	 * Allow boxes for the input fields that have no row in the preview, each with what the agent sent.
+	 *
+	 * @param array<string, string> $fields Input key to name.
+	 * @param string                $input  The input as sent (JSON).
+	 */
+	private function render_input_fields( array $fields, string $input ): void {
+		if ( ! $fields ) {
+			return;
+		}
+
+		$sent = (array) json_decode( \AryanX\Axle\AgentApprovals\Redactor::encode( json_decode( $input, true ), 'input' ), true );
+
+		echo '<p class="description">' . esc_html__( 'Untick a field of what the agent sent to leave it out. The call then runs with the fields that stay ticked. Without a field that sets a limit or a filter it can change more than you expect. The request records what was left out.', 'axle-agent-approvals' ) . '</p>';
+		printf( '<div class="axle-agent-approvals-diff" role="group" aria-label="%s">', esc_attr__( 'Fields the agent sent', 'axle-agent-approvals' ) );
+		foreach ( $fields as $key => $label ) {
+			$value = $sent[ $key ] ?? '';
+			$value = is_scalar( $value ) ? (string) $value : (string) wp_json_encode( $value );
+			printf(
+				'<div class="axle-agent-approvals-field"><h4 class="axle-agent-approvals-field__name">%1$s</h4><label class="axle-agent-approvals-allow"><input type="checkbox" name="axle_agent_approvals_allow[]" value="%2$s" form="axle-agent-approvals-approve-form" checked> %3$s<span class="screen-reader-text"> %1$s</span></label><p dir="auto"><code>%4$s</code></p></div>',
+				esc_html( (string) $label ),
+				esc_attr( (string) $key ),
+				esc_html__( 'Allow', 'axle-agent-approvals' ),
+				esc_html( function_exists( 'mb_strimwidth' ) ? mb_strimwidth( $value, 0, 200, '…' ) : substr( $value, 0, 200 ) )
 			);
 		}
 		echo '</div>';

@@ -26,7 +26,7 @@
 
 AI agents now work on WordPress through the Abilities API, the MCP adapter and application passwords. You can already limit which abilities an agent may call. Axle Agent Approvals adds a person in the loop: it holds risky agent calls until someone approves them, shows what each one would change, logs every call, and rolls back what an agent did in a session.
 
-It governs agents and adds no way in: no abilities and no REST routes of its own. Approving, rejecting, rolling back and changing policies happen in wp-admin, by a signed-in person with the capability, or with WP-CLI on the server.
+It governs agents and adds no way in: no REST routes of its own, and one read-only ability that tells an agent what was decided about its own held calls. Approving, rejecting, rolling back and changing policies happen in wp-admin, by a signed-in person with the capability, or with WP-CLI on the server.
 
 > [!NOTE]
 > Free and open source under the GPL. No pro version, no upsells, no ads in wp-admin, no tracking. And it stays that way.
