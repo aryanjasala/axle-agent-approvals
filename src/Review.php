@@ -183,12 +183,12 @@ final class Review {
 		$status = (string) ( $params['status'] ?? '' );
 		$delete = 'DELETE' === $method;
 
-		if ( '/wp/v2/settings' === $route ) {
+		if ( 0 === strcasecmp( '/wp/v2/settings', $route ) ) {
 			return array( array( 'manage_options' ) );
 		}
 
 		// Installing a plugin, and maybe switching it on at once.
-		if ( '/wp/v2/plugins' === $route ) {
+		if ( 0 === strcasecmp( '/wp/v2/plugins', $route ) ) {
 			$caps = array( array( 'install_plugins' ) );
 			if ( 'active' === $status ) {
 				$caps[] = array( 'activate_plugins' );
@@ -201,7 +201,7 @@ final class Review {
 			return $caps;
 		}
 
-		if ( preg_match( '#^/wp/v2/plugins/(.+)$#', $route, $m ) ) {
+		if ( preg_match( '#^/wp/v2/plugins/(.+)$#i', $route, $m ) ) {
 			$plugin = rawurldecode( $m[1] ) . '.php';
 			if ( $delete ) {
 				return array( array( 'delete_plugins' ), array( 'deactivate_plugin', $plugin ) );
@@ -219,11 +219,11 @@ final class Review {
 			return $caps;
 		}
 
-		if ( 0 === strpos( $route, '/wp/v2/themes' ) ) {
+		if ( 0 === stripos( $route, '/wp/v2/themes' ) ) {
 			return array( array( 'switch_themes' ), array( 'edit_theme_options' ) );
 		}
 
-		if ( '/wp/v2/users' === $route ) {
+		if ( 0 === strcasecmp( '/wp/v2/users', $route ) ) {
 			$caps = array( array( 'create_users' ) );
 			if ( array_key_exists( 'roles', $params ) ) {
 				$caps[] = array( 'promote_users' );
@@ -231,7 +231,7 @@ final class Review {
 
 			return $caps;
 		}
-		if ( preg_match( '#^/wp/v2/users/(\d+|me)$#', $route ) ) {
+		if ( preg_match( '#^/wp/v2/users/(\d+|me)$#i', $route ) ) {
 			// The user itself is checked in object_caps() while it exists.
 			$caps = array( array( $delete ? 'delete_users' : 'edit_users' ) );
 			if ( array_key_exists( 'roles', $params ) ) {
@@ -241,20 +241,20 @@ final class Review {
 			return $caps;
 		}
 
-		if ( '/wp/v2/comments' === $route ) {
+		if ( 0 === strcasecmp( '/wp/v2/comments', $route ) ) {
 			return array( array( 'moderate_comments' ) );
 		}
-		if ( preg_match( '#^/wp/v2/comments/(\d+)$#', $route, $m ) ) {
+		if ( preg_match( '#^/wp/v2/comments/(\d+)$#i', $route, $m ) ) {
 			return array( array( 'edit_comment', (int) $m[1] ), array( 'moderate_comments' ) );
 		}
 
-		if ( preg_match( '#^/wp/v2/(menus|menu-items|menu-locations|sidebars|widgets|widget-types|global-styles|font-families|font-collections)(/|$)#', $route ) ) {
+		if ( preg_match( '#^/wp/v2/(menus|menu-items|menu-locations|sidebars|widgets|widget-types|global-styles|font-families|font-collections)(/|$)#i', $route ) ) {
 			return array( array( 'edit_theme_options' ) );
 		}
 
 		foreach ( get_post_types( array( 'show_in_rest' => true ), 'objects' ) as $type ) {
 			$base = DryRun::rest_path( $type );
-			if ( $route === $base ) {
+			if ( 0 === strcasecmp( $base, $route ) ) {
 				$caps = array( array( (string) ( $type->cap->create_posts ?? 'edit_posts' ) ) );
 				if ( in_array( $status, array( 'publish', 'future', 'private' ), true ) ) {
 					$caps[] = array( (string) ( $type->cap->publish_posts ?? 'publish_posts' ) );
@@ -262,7 +262,7 @@ final class Review {
 
 				return $caps;
 			}
-			if ( preg_match( '#^' . preg_quote( $base, '#' ) . '/\d+$#', $route ) ) {
+			if ( preg_match( '#^' . preg_quote( $base, '#' ) . '/\d+$#i', $route ) ) {
 				// The post itself is checked in object_caps() while it exists.
 				return array( array( (string) ( $delete ? ( $type->cap->delete_posts ?? 'delete_posts' ) : ( $type->cap->edit_posts ?? 'edit_posts' ) ) ) );
 			}
@@ -270,7 +270,7 @@ final class Review {
 
 		foreach ( get_taxonomies( array( 'show_in_rest' => true ), 'objects' ) as $taxonomy ) {
 			$base = DryRun::rest_path( $taxonomy );
-			if ( $route === $base || preg_match( '#^' . preg_quote( $base, '#' ) . '/\d+$#', $route ) ) {
+			if ( 0 === strcasecmp( $base, $route ) || preg_match( '#^' . preg_quote( $base, '#' ) . '/\d+$#i', $route ) ) {
 				return array( array( (string) ( $delete ? ( $taxonomy->cap->delete_terms ?? 'manage_categories' ) : ( $taxonomy->cap->edit_terms ?? 'manage_categories' ) ) ) );
 			}
 		}
