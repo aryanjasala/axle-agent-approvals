@@ -272,7 +272,7 @@ final class RestGuard implements Service {
 		$route  = (string) $request->get_route();
 		$method = strtoupper( (string) $request->get_method() );
 
-		if ( preg_match( '#^' . preg_quote( self::ABILITIES_ROUTE, '#' ) . 'abilities/(.+)/run$#', $route, $m ) ) {
+		if ( preg_match( '#^' . preg_quote( self::ABILITIES_ROUTE, '#' ) . 'abilities/(.+)/run$#i', $route, $m ) ) {
 			$ability = AbilityGuard::find( $m[1] );
 			$meta    = $ability ? (array) $ability->get_meta() : array();
 
