@@ -169,6 +169,10 @@ Approving it is refused and the request ends, since the call would run as that u
 
 Yes. When you create an application password on your profile, **What may this agent do?** offers a preset: reader, content editor or shop only. It adds rules for that password only, shown under Tools > AI Agents > Policies, and removes them when the password is revoked. Presets only refuse or hold, they never allow. Scripts can send the same choice as the `axle_agent_approvals_preset` parameter when they create a password through the REST API.
 
+= Can an application password with a preset be used over XML-RPC? =
+
+No. Rules cannot be applied to XML-RPC calls, so a password with a preset, or with its own deny or approval rules, cannot sign in over XML-RPC. Passwords without rules of their own keep working there. The `axle_agent_approvals_allow_xmlrpc` filter allows it if you need to.
+
 = Can a call that uploads a file be held? =
 
 No. A file cannot wait in the queue and run later, so a held upload is refused with a clear message and nothing is changed. A person can upload it in wp-admin, or you can add a rule that allows the agent to upload.
