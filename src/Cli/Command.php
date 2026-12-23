@@ -16,6 +16,7 @@ use AryanX\Axle\AgentApprovals\Log;
 use AryanX\Axle\AgentApprovals\Notifier;
 use AryanX\Axle\AgentApprovals\Preferences;
 use AryanX\Axle\AgentApprovals\Presets;
+use AryanX\Axle\AgentApprovals\Rehearsal;
 use AryanX\Axle\AgentApprovals\Requests;
 use AryanX\Axle\AgentApprovals\Rollback;
 use AryanX\Axle\AgentApprovals\Schema;
@@ -315,6 +316,42 @@ final class Command {
 		}
 
 		\WP_CLI::success( sprintf( 'Request %d was approved and ran%s.', (int) $result['id'], null !== $only && '' !== (string) $result['reason'] ? ' (' . lcfirst( rtrim( (string) $result['reason'], '.' ) ) . ')' : '' ) );
+	}
+
+	/**
+	 * Runs a held request for real inside a database transaction, rolls it back and prints what it did.
+	 *
+	 * Web requests and emails are blocked while it runs. Files it writes are not stopped.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <id>
+	 * : Request ID.
+	 *
+	 * [--format=<format>]
+	 * : Output format.
+	 * ---
+	 * default: yaml
+	 * options:
+	 *   - yaml
+	 *   - json
+	 * ---
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Options.
+	 */
+	public function rehearse( $args, $assoc_args ): void {
+		$report = ( new Rehearsal( $this->requests, $this->approvals ) )->run( (int) $args[0], get_current_user_id() );
+		if ( is_wp_error( $report ) ) {
+			\WP_CLI::error( $report->get_error_message() );
+		}
+
+		if ( 'json' === ( $assoc_args['format'] ?? 'yaml' ) ) {
+			\WP_CLI::line( (string) wp_json_encode( $report, JSON_PRETTY_PRINT ) );
+			return;
+		}
+
+		\WP_CLI\Utils\format_items( 'yaml', array( $report ), array_keys( $report ) );
 	}
 
 	/**

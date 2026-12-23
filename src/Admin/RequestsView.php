@@ -10,6 +10,7 @@ namespace AryanX\Axle\AgentApprovals\Admin;
 use AryanX\Axle\AgentApprovals\Approvals;
 use AryanX\Axle\AgentApprovals\Log;
 use AryanX\Axle\AgentApprovals\Notifier;
+use AryanX\Axle\AgentApprovals\Rehearsal;
 use AryanX\Axle\AgentApprovals\Requests;
 use AryanX\Axle\AgentApprovals\Review;
 use AryanX\Axle\AgentApprovals\Suggestions;
@@ -192,6 +193,10 @@ final class RequestsView {
 			echo '<p class="description">' . esc_html__( 'What the agent sent. Passwords, tokens and keys are hidden here.', 'axle-agent-approvals' ) . '</p>';
 			echo wp_kses( Display::json( \AryanX\Axle\AgentApprovals\Redactor::encode( json_decode( (string) $row['input'], true ), 'input' ) ), Display::allowed_html() );
 			echo '</details>';
+
+			if ( $pending ) {
+				$this->render_rehearsal( Rehearsal::last( $id ) );
+			}
 
 			if ( null !== $row['result'] && '' !== (string) $row['result'] ) {
 				echo '<div class="axle-card axle-agent-approvals-card axle-agent-approvals-result"><h3 class="axle-card__title">' . esc_html__( 'Result', 'axle-agent-approvals' ) . '</h3>';
@@ -410,6 +415,76 @@ final class RequestsView {
 			esc_html__( 'Reject this call', 'axle-agent-approvals' )
 		);
 
+		// A rehearsal runs the call for real and rolls it back: only offered where it can be rolled back.
+		$can = Rehearsal::available();
+		echo '<hr>';
+		if ( $can['ok'] ) {
+			printf(
+				'<form method="post" action="%1$s" class="axle-agent-approvals-rehearse"><input type="hidden" name="action" value="axle_agent_approvals_rehearse"><input type="hidden" name="axle_agent_approvals_request" value="%2$d">',
+				esc_url( admin_url( 'admin-post.php' ) ),
+				(int) $id
+			);
+			wp_nonce_field( 'axle_agent_approvals_rehearse_' . $id );
+			printf(
+				'<p class="description">%1$s</p><p><button type="submit" class="button axle-agent-approvals-rehearse-button" data-axle-agent-approvals-confirm="%2$s" data-axle-agent-approvals-action="rehearse">%3$s</button></p></form>',
+				esc_html__( 'Not sure what it really does? Run it as a rehearsal: its database changes are rolled back, web requests and emails are blocked, and you see what it did.', 'axle-agent-approvals' ),
+				esc_attr__( 'This runs the call now, as the user the agent signed in as, and rolls its database changes back. Files it writes and anything that leaves WordPress without using its HTTP API are not stopped.', 'axle-agent-approvals' ),
+				esc_html__( 'Run in rehearsal', 'axle-agent-approvals' )
+			);
+		} else {
+			echo '<p class="description axle-agent-approvals-rehearse-off">' . esc_html( $can['reason'] ) . '</p>';
+		}
+
+		echo '</div>';
+	}
+
+	/**
+	 * What the last rehearsal of a request did.
+	 *
+	 * @param array|null $report The report, if there is one.
+	 */
+	private function render_rehearsal( ?array $report ): void {
+		if ( ! $report ) {
+			return;
+		}
+
+		echo '<div class="axle-card axle-agent-approvals-card axle-agent-approvals-rehearsal"><h3 class="axle-card__title">' . esc_html__( 'Rehearsal', 'axle-agent-approvals' ) . '</h3>';
+		echo '<p>' . esc_html(
+			'ok' === $report['status']
+				? __( 'The call ran and would have succeeded. Everything below was rolled back.', 'axle-agent-approvals' )
+				/* translators: %s: error message. */
+				: sprintf( __( 'The call ran and failed: %s Everything below was rolled back.', 'axle-agent-approvals' ), '' !== (string) $report['result'] ? (string) $report['result'] : (string) $report['code'] )
+		) . '</p>';
+
+		if ( $report['tables'] ) {
+			echo '<table class="widefat striped axle-agent-approvals-rehearsal-tables"><thead><tr><th scope="col">' . esc_html__( 'Table', 'axle-agent-approvals' ) . '</th><th scope="col">' . esc_html__( 'Inserted', 'axle-agent-approvals' ) . '</th><th scope="col">' . esc_html__( 'Updated', 'axle-agent-approvals' ) . '</th><th scope="col">' . esc_html__( 'Deleted', 'axle-agent-approvals' ) . '</th></tr></thead><tbody>';
+			foreach ( $report['tables'] as $table => $counts ) {
+				printf( '<tr><th scope="row">%1$s</th><td>%2$d</td><td>%3$d</td><td>%4$d</td></tr>', esc_html( (string) $table ), (int) $counts['insert'], (int) $counts['update'], (int) $counts['delete'] );
+			}
+			echo '</tbody></table>';
+		} else {
+			echo '<p>' . esc_html__( 'It wrote nothing to the database.', 'axle-agent-approvals' ) . '</p>';
+		}
+
+		$lists = array(
+			__( 'Settings written', 'axle-agent-approvals' ) => $report['options'],
+			__( 'Posts written', 'axle-agent-approvals' ) => array_map( 'strval', $report['posts'] ),
+			__( 'Web requests blocked', 'axle-agent-approvals' ) => $report['http'],
+		);
+		echo '<dl class="axle-facts">';
+		foreach ( $lists as $label => $items ) {
+			if ( $items ) {
+				printf( '<dt>%1$s</dt><dd>%2$s</dd>', esc_html( (string) $label ), esc_html( implode( ', ', $items ) ) );
+			}
+		}
+		if ( $report['mail'] ) {
+			printf( '<dt>%1$s</dt><dd>%2$d</dd>', esc_html__( 'Emails blocked', 'axle-agent-approvals' ), (int) $report['mail'] );
+		}
+		echo '</dl>';
+
+		foreach ( $report['notes'] as $note ) {
+			echo '<p class="description">' . esc_html( (string) $note ) . '</p>';
+		}
 		echo '</div>';
 	}
 

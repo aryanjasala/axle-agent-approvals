@@ -1074,6 +1074,32 @@ test.describe( 'Axle Agent Approvals', () => {
 		} );
 	} );
 
+	test.describe( 'rehearsing a held call', () => {
+		test( 'it shows what the call did and leaves the site and the request as they were', async ( { page } ) => {
+			const id = newPost( 'Rehearsal before', [ '--post_content=Body' ] );
+			wp( 'axle-agent-approvals', 'add-rule', `POST /wp/v2/posts/${ id }`, 'require_approval' );
+			const bot = await agent( 'rehearsal-bot' );
+			try {
+				const held = await bot.call( 'POST', `/wp/v2/posts/${ id }`, { title: 'Rehearsal after' } );
+				expect( held.status ).toBe( 202 );
+				const requestId = held.body.data.request_id;
+
+				await page.goto( `${ SCREEN }&tab=requests&axle_agent_approvals_request=${ requestId }` );
+				await page.getByRole( 'button', { name: 'Run in rehearsal' } ).click();
+				await page.locator( '.axle-confirm' ).getByRole( 'button', { name: 'Run in rehearsal' } ).click();
+				await expect( page.locator( '.notice-success' ) ).toContainText( 'Rehearsed. Nothing was kept' );
+				await expect( page.locator( '.axle-agent-approvals-rehearsal' ) ).toContainText( 'would have succeeded' );
+				await expect( page.locator( '.axle-agent-approvals-rehearsal-tables' ) ).toContainText( 'wp_posts' );
+
+				expect( post( id, 'post_title' ) ).toBe( 'Rehearsal before' );
+				expect( request( requestId ).status ).toBe( 'pending' );
+				expect( Number( one( `SELECT COUNT(*) FROM wp_axle_agent_approvals_log WHERE request_id = ${ requestId } AND decision = 'executed'` ) ) ).toBe( 0 );
+			} finally {
+				await bot.context.dispose();
+			}
+		} );
+	} );
+
 	test.describe( 'scoped application passwords', () => {
 		test( 'a preset chosen on the profile adds rules for that password and revoking it removes them', async ( { page } ) => {
 			const rules = () => JSON.parse( wp( 'axle-agent-approvals', 'rules', '--format=json' ) );

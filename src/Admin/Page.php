@@ -11,6 +11,7 @@ use AryanX\Axle\AgentApprovals\Approvals;
 use AryanX\Axle\AgentApprovals\Evidence;
 use AryanX\Axle\AgentApprovals\Log;
 use AryanX\Axle\AgentApprovals\Notifier;
+use AryanX\Axle\AgentApprovals\Rehearsal;
 use AryanX\Axle\AgentApprovals\Requirements;
 use AryanX\Axle\AgentApprovals\Requests;
 use AryanX\Axle\AgentApprovals\Review;
@@ -130,6 +131,7 @@ final class Page implements Service {
 	public function register(): void {
 		add_action( 'admin_menu', array( $this, 'add_page' ) );
 		add_action( 'admin_post_axle_agent_approvals_decide', array( $this, 'handle_decide' ) );
+		add_action( 'admin_post_axle_agent_approvals_rehearse', array( $this, 'handle_rehearse' ) );
 		add_action( 'admin_post_axle_agent_approvals_rollback', array( $this, 'handle_rollback' ) );
 		add_action( 'admin_post_axle_agent_approvals_rollback_undo', array( $this, 'handle_rollback_undo' ) );
 		add_action( 'admin_post_axle_agent_approvals_pause', array( $this, 'handle_pause' ) );
@@ -411,6 +413,7 @@ final class Page implements Service {
 			'executed'       => array( 'success', __( 'Approved. The call ran.', 'axle-agent-approvals' ) ),
 			'failed'         => array( 'warning', __( 'Approved, but the call failed. The error is under Result.', 'axle-agent-approvals' ) ),
 			'rejected'       => array( 'success', __( 'Rejected. The agent will see your reason.', 'axle-agent-approvals' ) ),
+			'rehearsed'      => array( 'success', __( 'Rehearsed. Nothing was kept: the call ran and its database changes were rolled back. What it did is under Rehearsal.', 'axle-agent-approvals' ) ),
 			'error'          => array( 'error', __( 'That did not work.', 'axle-agent-approvals' ) ),
 			'rolled_back'    => array( 'success', __( 'Session rolled back.', 'axle-agent-approvals' ) ),
 			'paused'         => array( 'warning', __( 'Agent writes are paused.', 'axle-agent-approvals' ) ),
@@ -524,6 +527,24 @@ final class Page implements Service {
 		}
 
 		$this->back( self::request_url( $id ), 'approve' === $decision ? (string) $result['status'] : 'rejected' );
+	}
+
+	/**
+	 * Runs a held request in a transaction that is rolled back, and shows what it did.
+	 */
+	public function handle_rehearse(): void {
+		$id = isset( $_POST['axle_agent_approvals_request'] ) ? absint( $_POST['axle_agent_approvals_request'] ) : 0;
+		check_admin_referer( 'axle_agent_approvals_rehearse_' . $id );
+		if ( ! current_user_can( Notifier::capability() ) ) {
+			wp_die( esc_html__( 'Sorry, you are not allowed to decide agent requests.', 'axle-agent-approvals' ), 403 );
+		}
+
+		$report = ( new Rehearsal( $this->requests, $this->approvals ) )->run( $id, get_current_user_id() );
+		if ( is_wp_error( $report ) ) {
+			$this->back( self::request_url( $id ), 'error', $report->get_error_message() );
+		}
+
+		$this->back( self::request_url( $id ), 'rehearsed' );
 	}
 
 	/**
