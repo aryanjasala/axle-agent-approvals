@@ -290,3 +290,8 @@
 .axle-agent-approvals-policies .axle-card {
 	scroll-margin-top: 48px;
 }
+
+.axle-agent-approvals-allow {
+	display: block;
+	margin: 0 0 6px;
+}

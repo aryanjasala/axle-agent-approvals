@@ -1074,6 +1074,31 @@ test.describe( 'Axle Agent Approvals', () => {
 		} );
 	} );
 
+	test.describe( 'approving part of a request', () => {
+		test( 'the fields left unticked are not changed, and the request says what was left out', async ( { page } ) => {
+			const id = newPost( 'Partial before', [ '--post_excerpt=Excerpt before' ] );
+			wp( 'axle-agent-approvals', 'add-rule', `POST /wp/v2/posts/${ id }`, 'require_approval' );
+			const bot = await agent( 'partial-bot' );
+			try {
+				const held = await bot.call( 'POST', `/wp/v2/posts/${ id }`, { title: 'Partial after', excerpt: 'Excerpt after' } );
+				expect( held.status ).toBe( 202 );
+				const requestId = held.body.data.request_id;
+
+				await page.goto( `${ SCREEN }&tab=requests&axle_agent_approvals_request=${ requestId }` );
+				await page.getByRole( 'checkbox', { name: 'Allow Excerpt' } ).uncheck();
+				await page.getByRole( 'button', { name: 'Approve and run' } ).click();
+				await page.locator( '.axle-confirm' ).getByRole( 'button', { name: 'Approve and run' } ).click();
+				await expect( page.locator( '.notice-success' ) ).toContainText( 'Approved' );
+
+				expect( post( id, 'post_title' ) ).toBe( 'Partial after' );
+				expect( post( id, 'post_excerpt' ) ).toBe( 'Excerpt before' );
+				expect( request( requestId ).reason ).toContain( 'Approved without: Excerpt' );
+			} finally {
+				await bot.context.dispose();
+			}
+		} );
+	} );
+
 	test.describe( 'held input at rest', () => {
 		test( 'a held call waits sealed in the table and still runs as sent when approved', async () => {
 			const id = newPost( 'Sealed before', [ '--post_content=Body' ] );

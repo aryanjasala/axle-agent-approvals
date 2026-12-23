@@ -112,7 +112,7 @@ The log and the queue hold user IDs, IP addresses and what agents sent. Inputs a
 
 = WP-CLI =
 
-* `wp axle-agent-approvals pending`, `show <id>`, `approve <id>` and `reject <id> --reason=<reason>` work the approval queue.
+* `wp axle-agent-approvals pending`, `show <id>`, `approve <id> [--only=<keys>]` and `reject <id> --reason=<reason>` work the approval queue. `--only` approves part of a request.
 * `wp axle-agent-approvals log [--identity=<agent>] [--status=<status>]` lists agent calls.
 * `wp axle-agent-approvals pause` and `resume` stop and restart agent writes.
 * `wp axle-agent-approvals rollback <agent> [--since=<when>] [--dry-run]` rolls back what an agent changed.
@@ -130,6 +130,10 @@ Every default, limit, list and message has a filter, and every decision fires an
 = What does the agent see when its call is held? =
 
 An error with the code `axle_agent_approvals_pending`, HTTP status 202, the request ID and a message that a person will review it and that it should not send the call again. Over MCP, where only the message gets through, the message has the request ID in it. If a person approves it, the call runs then.
+
+= Can I approve only some of the fields? =
+
+Yes, when the preview lists the fields one by one, as it does for posts, terms, users, settings and plugins. Untick the fields to leave out. The call runs with the rest, the request records what was left out, and nothing runs if the call would no longer be valid without them. In WP-CLI, use `approve <id> --only=title,excerpt`.
 
 = Does approving run the call as me? =
 

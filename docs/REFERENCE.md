@@ -82,6 +82,7 @@ Approvers (the `axle_agent_approvals_approve` capability, given to administrator
 A site is never left without an approver. If something takes `axle_agent_approvals_approve` off every role, such as a role clean-up tool, anyone with `manage_options` approves until a role has it again (`axle_agent_approvals_fallback_capability`). People who manage options see a notice on **Tools > AI Agents** with a **Give it back to Administrator** button, Site Health reports it as critical, and `wp axle-agent-approvals restore-capability` does the same from the command line.
 
 - **Approve and run** runs the call right away as the user the agent signed in as: the current user is switched for the call and back after. Abilities run through the Abilities API again, so their checks still apply. REST calls are sent again with `rest_do_request()`. The request becomes `executed`, or `failed` with the error, and stores the result.
+- **Approve in part**: when the preview lists more than one field that comes from its own input key (REST writes to posts, terms, users, settings and plugins, and abilities whose preview gives a `key`), each field has an **Allow** box. Untick the ones to leave out and the call runs with the rest. The fields left out are removed from the input, the call must still pass its own input check without them (otherwise nothing runs), the request's reason says `Approved without: ...`, and the whole of what was asked stays in the stored input. Nothing ticked is an error, not an approval of everything. In WP-CLI, `approve <id> --only=title,excerpt`.
 - **Reject** stores your reason, which the agent sees.
 - A request nobody decides **expires** after a day.
 
@@ -241,7 +242,7 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_cleanup_budget` | filter | `( int $seconds )`. How long one clean-up may spend deleting old rows, 1000 at a time. Default 20, 1 to 300 |
 | `axle_agent_approvals_retention_days` | filter | `( int $days )`. Days log entries and decided requests are kept. Default 30 |
 | `axle_agent_approvals_starter_rules` | filter | `( array[] $rules )`. The rules a site starts with, which hold plugin, theme, user, application password and settings changes. Saved once, only on a site with no rules. Return an empty array to start with none |
-| `axle_agent_approvals_dry_run` | filter | `( array\|null $preview, array $call )`. Your own preview: `summary`, `changes` (`field`, `before`, `after`), optional `object` (`type`, `id`, `label`, `url`) |
+| `axle_agent_approvals_dry_run` | filter | `( array\|null $preview, array $call )`. Your own preview: `summary`, `changes` (`field`, `before`, `after`, and optionally `key`, the input key it comes from, which lets an approver allow that field alone), optional `object` (`type`, `id`, `label`, `url`) |
 | `axle_agent_approvals_ability_preview` | filter | `( array $preview, string $name, mixed $input )`. The preview of an ability without its own: `supported` (false) and `summary` from the ability's label and description |
 | `axle_agent_approvals_notify_recipients` | filter | `( string[] $emails, array $request, string $kind )`. Who gets the email about a held call or a reminder (`held` or `reminder`). Default every approver who could open the call's object and has not turned the email off, at most 50 |
 | `axle_agent_approvals_notification_email` | filter | `( array\|false $email, array $request, array $requests, string $kind )`. `to`, `subject`, `message`, `headers`. False skips it. `$requests` holds every request in the email, more than one for a burst |
@@ -277,6 +278,7 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_call_denied` | action | `( array $call, array $identity, array $decision )`. A call was refused by a rule, the pause or the rate limit |
 | `axle_agent_approvals_call_refused` | action | `( array $call, array $identity, WP_Error $error )`. Another plugin refused an agent call before it ran, such as Axle Read-Only Mode during a freeze |
 | `axle_agent_approvals_request_held` | action | `( array $request, array $call, array $decision )`. A call was held for approval |
+| `axle_agent_approvals_request_partly_approved` | action | `( array $request, int $approver_id, string[] $left_out )`. A request was approved in part, before it runs with the allowed fields only. `$request['input']` is what will run |
 | `axle_agent_approvals_request_approved` | action | `( array $request, int $approver_id )`. Before an approved call runs |
 | `axle_agent_approvals_request_rejected` | action | `( array $request, int $approver_id, string $reason )`. A held call was rejected |
 | `axle_agent_approvals_request_executed` | action | `( array $request, mixed $result )`. An approved call ran. `status` is `executed` or `failed` |
@@ -348,7 +350,7 @@ add_filter( 'axle_agent_approvals_default_rules', function ( $defaults ) {
 ```sh
 wp axle-agent-approvals pending [--format=<format>]
 wp axle-agent-approvals show <id> [--format=json|yaml]
-wp axle-agent-approvals approve <id>                      # runs it as the agent's user
+wp axle-agent-approvals approve <id> [--only=<keys>]         # runs it as the agent's user; --only allows just those input keys
 wp axle-agent-approvals reject <id> [--reason=<reason>]
 wp axle-agent-approvals log [--identity=<agent>] [--status=allowed|denied|held|executed|failed|refused] [--session=<session>] [--limit=<n>] [--format=<format>]
 wp axle-agent-approvals sessions [--identity=<agent>] [--format=<format>]

@@ -57,14 +57,29 @@ final class Approvals {
 	/**
 	 * Approves a request and runs it.
 	 *
-	 * @param int $id          Request ID.
-	 * @param int $approver_id Who approved.
+	 * @param int           $id          Request ID.
+	 * @param int           $approver_id Who approved.
+	 * @param string[]|null $only        Input keys to allow, for approving part of a request. The
+	 *                                   other fields the preview lists are left out of the call.
+	 *                                   Null allows everything.
 	 * @return array|\WP_Error The updated request.
 	 */
-	public function approve( int $id, int $approver_id ) {
+	public function approve( int $id, int $approver_id, ?array $only = null ) {
 		$request = $this->decidable( $id, $approver_id );
 		if ( is_wp_error( $request ) ) {
 			return $request;
+		}
+
+		// Part of a request: the call runs with the allowed fields only, and the whole of what was asked stays on record.
+		$original = (string) $request['input'];
+		$left_out = array();
+		if ( null !== $only ) {
+			$partial = $this->partial( $request, $only );
+			if ( is_wp_error( $partial ) ) {
+				return $partial;
+			}
+			$request['input'] = $partial['input'];
+			$left_out         = $partial['left_out'];
 		}
 
 		// The call runs as the agent's user, so the credential that made it has to still be good.
@@ -79,27 +94,33 @@ final class Approvals {
 			return self::unreadable_error();
 		}
 
-		$now = gmdate( 'Y-m-d H:i:s' );
-		if ( ! $this->requests->update(
-			$id,
-			array(
-				'status'     => Requests::APPROVED,
-				'decided_by' => $approver_id,
-				'decided_at' => $now,
-			),
-			Requests::PENDING
-		) ) {
+		$now     = gmdate( 'Y-m-d H:i:s' );
+		$decided = array(
+			'status'     => Requests::APPROVED,
+			'decided_by' => $approver_id,
+			'decided_at' => $now,
+		);
+		if ( $left_out ) {
+			/* translators: %s: field names, separated by commas. */
+			$decided['reason'] = sprintf( __( 'Approved without: %s.', 'axle-agent-approvals' ), implode( ', ', $left_out ) );
+		}
+		if ( ! $this->requests->update( $id, $decided, Requests::PENDING ) ) {
 			return new \WP_Error( 'axle_agent_approvals_already_decided', __( 'Someone else decided this request first.', 'axle-agent-approvals' ), array( 'status' => 409 ) );
 		}
 
-		$request = array_merge(
-			$request,
-			array(
-				'status'     => Requests::APPROVED,
-				'decided_by' => $approver_id,
-				'decided_at' => $now,
-			)
-		);
+		$request = array_merge( $request, $decided );
+
+		if ( $left_out ) {
+			/**
+			 * Fires when a held request was approved in part, before it runs with
+			 * the allowed fields only.
+			 *
+			 * @param array    $request     The request row, with the input that will run.
+			 * @param int      $approver_id Who approved it.
+			 * @param string[] $left_out    The fields left out.
+			 */
+			do_action( 'axle_agent_approvals_request_partly_approved', $request, $approver_id, $left_out );
+		}
 
 		/**
 		 * Fires when a held request was approved, before it runs.
@@ -117,7 +138,7 @@ final class Approvals {
 			array(
 				'status' => $status,
 				'result' => Redactor::encode( self::result_data( $result ), 'result' ),
-				'input'  => Redactor::encode( json_decode( (string) $request['input'], true ), 'input' ),
+				'input'  => Redactor::encode( json_decode( $original, true ), 'input' ),
 			)
 		);
 
@@ -132,6 +153,143 @@ final class Approvals {
 		do_action( 'axle_agent_approvals_request_executed', $request, $result );
 
 		return $request;
+	}
+
+	/**
+	 * The fields of a request that can be allowed one by one: the keys of the
+	 * preview rows that name the input they come from.
+	 *
+	 * @param array $request The request row.
+	 * @return string[] Input key to the field's name in the preview.
+	 */
+	public static function partial_fields( array $request ): array {
+		$fields  = array();
+		$preview = Requests::preview( $request );
+		foreach ( isset( $preview['changes'] ) && is_array( $preview['changes'] ) ? $preview['changes'] : array() as $change ) {
+			if ( is_array( $change ) && ! empty( $change['key'] ) ) {
+				$fields[ (string) $change['key'] ] = (string) ( $change['field'] ?? $change['key'] );
+			}
+		}
+
+		// One field is all or nothing.
+		return count( $fields ) > 1 ? $fields : array();
+	}
+
+	/**
+	 * The input of a request without the fields that were not allowed.
+	 *
+	 * @param array    $request The request row.
+	 * @param string[] $only    Input keys allowed.
+	 * @return array{input: string, left_out: string[]}|\WP_Error
+	 */
+	private function partial( array $request, array $only ) {
+		$fields = self::partial_fields( $request );
+		if ( ! $fields ) {
+			return new \WP_Error( 'axle_agent_approvals_not_partial', __( 'This request cannot be approved in part: its preview does not list fields that can be allowed one by one.', 'axle-agent-approvals' ), array( 'status' => 400 ) );
+		}
+
+		$allowed = array_values( array_intersect( array_keys( $fields ), array_map( 'strval', $only ) ) );
+		if ( ! $allowed ) {
+			return new \WP_Error( 'axle_agent_approvals_nothing_allowed', __( 'No field was allowed. Allow at least one, or reject the request.', 'axle-agent-approvals' ), array( 'status' => 400 ) );
+		}
+
+		$drop     = array_values( array_diff( array_keys( $fields ), $allowed ) );
+		$left_out = array();
+		foreach ( $drop as $key ) {
+			$left_out[] = $fields[ $key ];
+		}
+
+		$input = json_decode( (string) $request['input'], true );
+		if ( ! $drop || ! is_array( $input ) ) {
+			return array(
+				'input'    => (string) $request['input'],
+				'left_out' => array(),
+			);
+		}
+
+		if ( 'rest' === $request['source'] ) {
+			foreach ( $drop as $key ) {
+				unset( $input['query'][ $key ], $input['body'][ $key ] );
+			}
+		} else {
+			foreach ( $drop as $key ) {
+				unset( $input[ $key ] );
+			}
+		}
+
+		$invalid = $this->invalid_without( $request, $input );
+		if ( $invalid ) {
+			return $invalid;
+		}
+
+		return array(
+			'input'    => (string) wp_json_encode( $input ),
+			'left_out' => $left_out,
+		);
+	}
+
+	/**
+	 * Checks that the call still passes its own input check without the fields
+	 * that were left out, so nothing runs that would fail half way.
+	 *
+	 * @param array $request The request row.
+	 * @param array $input   The input that would run.
+	 * @return \WP_Error|null
+	 */
+	private function invalid_without( array $request, array $input ): ?\WP_Error {
+		$error = new \WP_Error( 'axle_agent_approvals_partial_invalid', __( 'The call would no longer be valid without the fields you left out, so nothing ran. Allow them, or reject the request.', 'axle-agent-approvals' ), array( 'status' => 400 ) );
+
+		if ( 'ability' === $request['source'] ) {
+			$ability = Guards\AbilityGuard::find( (string) $request['target'] );
+			if ( $ability && method_exists( $ability, 'validate_input' ) && is_wp_error( $ability->validate_input( $input ) ) ) {
+				return $error;
+			}
+
+			return null;
+		}
+
+		$found = self::route_handler( (string) $request['target'], strtoupper( (string) $request['method'] ) );
+		if ( $found && class_exists( 'WP_REST_Request' ) ) {
+			$rest = new \WP_REST_Request( strtoupper( (string) $request['method'] ), (string) $request['target'] );
+			$rest->set_url_params( array_filter( $found['matches'], 'is_string', ARRAY_FILTER_USE_KEY ) );
+			$rest->set_query_params( (array) ( $input['query'] ?? array() ) );
+			$rest->set_body_params( (array) ( $input['body'] ?? array() ) );
+			$rest->set_attributes( $found['handler'] );
+			if ( is_wp_error( $rest->has_valid_params() ) ) {
+				return $error;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * The handler of the REST route a request calls, and what the route pattern captured.
+	 *
+	 * @param string $route  Route, such as /wp/v2/posts/12.
+	 * @param string $method HTTP method.
+	 * @return array{handler: array, matches: array}|null Null when no route takes it.
+	 */
+	private static function route_handler( string $route, string $method ): ?array {
+		if ( ! function_exists( 'rest_get_server' ) ) {
+			return null;
+		}
+
+		foreach ( (array) rest_get_server()->get_routes() as $pattern => $handlers ) {
+			if ( ! preg_match( '@^' . $pattern . '$@i', $route, $matches ) ) {
+				continue;
+			}
+			foreach ( (array) $handlers as $handler ) {
+				if ( ! empty( $handler['methods'][ $method ] ) ) {
+					return array(
+						'handler' => $handler,
+						'matches' => $matches,
+					);
+				}
+			}
+		}
+
+		return null;
 	}
 
 	/**

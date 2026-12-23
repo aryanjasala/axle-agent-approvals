@@ -36,7 +36,7 @@ It governs agents and adds no way in: no abilities and no REST routes of its own
 - Knows which calls are agents: the MCP adapter (HTTP and `wp mcp-adapter serve`) and REST requests signed in with an application password, the Abilities REST API included. Each application password is its own agent. A person in wp-admin is never held, even when a screen runs abilities
 - Approval queue: risky calls get HTTP 202 and a request ID, and wait. If a person approves one, it runs then. Approvers find them under **Tools > AI Agents**
 - Dry-run preview: each field before and after, for posts, pages, terms, users, settings and plugins. Abilities add their own through a filter, and the rest show what the ability says it does
-- **Approve and run** as the user the agent signed in as, or **reject** with a reason the agent sees. Unanswered requests expire after a day. An agent can never approve or reject a request, and a REST call that would switch Axle Agent Approvals off always waits for a person
+- **Approve and run** as the user the agent signed in as, approve only the fields you tick, or **reject** with a reason the agent sees. Unanswered requests expire after a day. An agent can never approve or reject a request, and a REST call that would switch Axle Agent Approvals off always waits for a person
 - Policies per agent, user, role or for every agent, with `*` patterns on abilities and REST routes: allow, deny or hold for approval
 - Abilities that do not say whether they read or change data, which most third-party abilities do not, wait for approval by default, with their own row under "When no rule matches"
 - Rate limit per agent with a `Retry-After` header, and a **Pause** button that refuses every agent write while reads keep working
