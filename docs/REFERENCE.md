@@ -87,6 +87,8 @@ A site is never left without an approver. If something takes `axle_agent_approva
 
 Once a request is decided, its input is stored with secrets removed.
 
+A call that carries a file (a multipart upload, or a raw body with a `Content-Disposition` header, as `POST /wp/v2/media` takes it) is never held: a file cannot wait in the queue. When a rule would hold it, the agent gets a 422 with `axle_agent_approvals_upload_not_held`, nothing is changed, and the call is logged as refused. Add a rule that allows the agent to upload, or upload it in wp-admin.
+
 Requests are decided only on the Requests tab, in the editor panel (both wp-admin, with the login cookie and a nonce) and with WP-CLI. There is no ability or REST route for it, and the editor panel's actions also refuse any caller signed in with an application password or coming through MCP, so an agent cannot approve its own request, or another agent's.
 
 ### Dry-run previews

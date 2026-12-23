@@ -11,6 +11,7 @@ use AryanX\Axle\AgentApprovals\Classifier;
 use AryanX\Axle\AgentApprovals\Gate;
 use AryanX\Axle\AgentApprovals\Review;
 use AryanX\Axle\AgentApprovals\Service;
+use AryanX\Axle\AgentApprovals\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -113,12 +114,29 @@ final class RestGuard implements Service {
 			'input'  => self::input( $request ),
 		);
 
+		// A file cannot wait in the queue and run later: say so, rather than hold a call that would fail when approved.
+		$outcome = null;
+		if ( 'readonly' !== $call['kind'] && self::carries_file( $request ) ) {
+			$outcome = $this->gate->decide( $call );
+			if ( $outcome && Settings::REQUIRE_APPROVAL === $outcome['decision']['action'] ) {
+				$error = new \WP_Error(
+					'axle_agent_approvals_upload_not_held',
+					__( 'This call uploads a file, and a file cannot wait for approval. Nothing was changed. A person can upload it in wp-admin, or an administrator can add a rule that allows this agent to upload.', 'axle-agent-approvals' ),
+					array( 'status' => 422 )
+				);
+				$this->gate->refused( $call, $error );
+
+				return $error;
+			}
+		}
+
+		
 		// A call the route would refuse anyway is not queued: it carries on to the route's own 401 or 403.
 		$precheck = static function () use ( $server, $request, $route, $method ): bool {
 			return self::permitted( $server, $request, $route, $method );
 		};
 
-		$frame = $this->gate->enter( $call, $precheck );
+		$frame = $this->gate->enter( $call, $precheck, $outcome ? $outcome['identity'] : null, $outcome ? $outcome['decision'] : null );
 		if ( is_wp_error( $frame ) ) {
 			return $frame;
 		}
@@ -127,6 +145,21 @@ final class RestGuard implements Service {
 		}
 
 		return $result;
+	}
+
+	/**
+	 * Whether a request carries a file: a multipart upload, or a raw body sent
+	 * with a Content-Disposition header, as the media route takes it.
+	 *
+	 * @param mixed $request Request.
+	 * @return bool
+	 */
+	public static function carries_file( $request ): bool {
+		if ( is_object( $request ) && method_exists( $request, 'get_file_params' ) && ! empty( $request->get_file_params() ) ) {
+			return true;
+		}
+
+		return is_object( $request ) && method_exists( $request, 'get_header' ) && '' !== trim( (string) $request->get_header( 'content_disposition' ) );
 	}
 
 	/**
