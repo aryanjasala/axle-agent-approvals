@@ -1,6 +1,6 @@
 # Reference
 
-Axle Agent Approvals governs agents. It holds, refuses and logs the calls agents make through abilities and the REST API, and it adds no way in of its own: it registers no abilities and no REST routes. Approving, rejecting, rolling back and changing policies happen in wp-admin, by a signed-in person with the capability and a nonce, or with WP-CLI on the server.
+Axle Agent Approvals governs agents. It holds, refuses and logs the calls agents make through abilities and the REST API, and it adds no way in of its own: it registers no REST routes, and one read-only ability, described under Deciding a call. Approving, rejecting, rolling back and changing policies happen in wp-admin, by a signed-in person with the capability and a nonce, or with WP-CLI on the server.
 
 ## Agent calls
 
@@ -89,7 +89,8 @@ A site is never left without an approver. If something takes `axle_agent_approva
 
 - **Approve and run** runs the call right away as the user the agent signed in as: the current user is switched for the call and back after. Abilities run through the Abilities API again, so their checks still apply. REST calls are sent again with `rest_do_request()`. The request becomes `executed`, or `failed` with the error, and stores the result.
 - **Run in rehearsal** runs the call for real as the agent's user, with its database writes inside a transaction that is always rolled back, and shows what it did: the tables and how many rows it inserted, updated and deleted, the settings and posts it wrote, and the web requests and emails it tried to send. The request stays waiting. See [Rehearsal](#rehearsal).
-- **Approve in part**: when the preview lists more than one field that comes from its own input key (REST writes to posts, terms, users, settings and plugins, and abilities whose preview gives a `key`), each field has an **Allow** box. Untick the ones to leave out and the call runs with the rest. The fields left out are removed from the input, the call must still pass its own input check without them (otherwise nothing runs), the request's reason says `Approved without: ...`, and the whole of what was asked stays in the stored input. Nothing ticked is an error, not an approval of everything. In WP-CLI, `approve <id> --only=title,excerpt`.
+- **Approve in part**: when the preview lists more than one field that comes from its own input key (REST writes to posts, terms, users, settings and plugins, and abilities whose preview gives a `key`; an ability whose preview names fewer than two keys lists its top-level input fields instead), each field has an **Allow** box. Untick the ones to leave out and the call runs with the rest. The fields left out are removed from the input, the call must still pass its own input check without them (otherwise nothing runs), the request's reason says `Approved without: ...`, and the whole of what was asked stays in the stored input. Nothing ticked is an error, not an approval of everything. In WP-CLI, `approve <id> --only=title,excerpt`.
+- **Telling the agent**: on WordPress 6.9 and later, the read-only ability `axle-agent-approvals/get-decision` takes `request_id` and returns `status`, `reason` and `left_out` (the input keys that did not run). Only the agent that made the request can read it, and the held message names the ability.
 - **Reject** stores your reason, which the agent sees.
 - A request nobody decides **expires** after a day.
 

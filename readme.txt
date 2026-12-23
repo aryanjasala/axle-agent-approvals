@@ -14,7 +14,7 @@ Hold risky AI agent actions until a person approves them, see what they would ch
 
 AI agents now work on WordPress sites through the Abilities API, the MCP adapter and application passwords. You can already limit which abilities an agent may call. Axle Agent Approvals adds a person in the loop: it stops a risky call before it runs, shows what it would change, and lets you undo what an agent did in a session.
 
-It governs agents: it only holds, refuses and records what they do. It adds no abilities, no REST routes and no other way into your site. Approving, rejecting, rolling back and changing policies happen in wp-admin, by a signed-in person with the right capability, or with WP-CLI on the server.
+It governs agents: it only holds, refuses and records what they do. It adds no REST routes and no other way into your site, only one read-only ability that tells an agent what was decided about its own held calls. Approving, rejecting, rolling back and changing policies happen in wp-admin, by a signed-in person with the right capability, or with WP-CLI on the server.
 
 **Set it up from scratch:**
 
@@ -41,7 +41,7 @@ It governs agents: it only holds, refuses and records what they do. It adds no a
 * By default, read-only calls run, writes run and are logged, and destructive calls (abilities marked destructive, REST DELETE) wait for approval.
 * A held call gets HTTP 202, a request ID and a message that a person will review it. Nothing changes until a person approves it.
 * Approvers get an email and a webhook message if you set one, and see the call under Tools > AI Agents with a **dry-run preview**: each field before and after, for posts, pages, terms, users, settings and plugins. Abilities can add their own preview; the rest show what the ability says it does.
-* Approve runs the call as the user the agent signed in as. Reject sends the agent your reason. Requests nobody decides expire after a day.
+* Approve runs the call as the user the agent signed in as. The agent can read what you decided, with your reason, through the `axle-agent-approvals/get-decision` ability (WordPress 6.9 and later). Requests nobody decides expire after a day.
 * An agent can never approve or reject a request, its own or another's. Deciding happens only in wp-admin, after a person signs in, or with WP-CLI.
 * An agent cannot switch the plugin off either: an agent's REST call that would deactivate, delete or update Axle Agent Approvals waits for a person. People signed in to wp-admin activate and deactivate plugins as usual; the plugin never holds them and never activates or deactivates any plugin by itself.
 * An approved call runs as the user the agent signed in as, so a request made with an application password that was revoked since is refused and ends. If Axle Sessions reports a sign-in that was not the person's, or a sign-out everywhere, the requests their application passwords still hold expire.
@@ -139,7 +139,7 @@ It runs the held call for real, as the user the agent signed in as, with its dat
 
 = Can I approve only some of the fields? =
 
-Yes, when the preview lists the fields one by one, as it does for posts, terms, users, settings and plugins. Untick the fields to leave out. The call runs with the rest, the request records what was left out, and nothing runs if the call would no longer be valid without them. In WP-CLI, use `approve <id> --only=title,excerpt`.
+Yes, when the preview lists the fields one by one, as it does for posts, terms, users, settings and plugins. For other abilities it lists the input fields the agent sent. Untick the fields to leave out. The call runs with the rest, the request records what was left out, and nothing runs if the call would no longer be valid without them. The agent can ask which fields were left out with the `axle-agent-approvals/get-decision` ability. In WP-CLI, use `approve <id> --only=title,excerpt`.
 
 = Does approving run the call as me? =
 
