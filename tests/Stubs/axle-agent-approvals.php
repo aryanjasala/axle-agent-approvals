@@ -358,3 +358,20 @@ if ( ! class_exists( 'WP_Application_Passwords' ) ) {
 		}
 	}
 }
+
+if ( ! class_exists( 'IXR_Error' ) ) {
+	/**
+	 * The XML-RPC fault, as wp-includes/IXR/class-IXR-error.php builds it.
+	 */
+	class IXR_Error {
+		/** @var int */
+		public $code;
+		/** @var string */
+		public $message;
+
+		public function __construct( $code, $message ) {
+			$this->code    = $code;
+			$this->message = htmlspecialchars( $message );
+		}
+	}
+}

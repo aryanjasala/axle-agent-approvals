@@ -199,7 +199,7 @@ final class Classifier {
 		}
 
 		foreach ( self::agent_routes() as $prefix => $via ) {
-			if ( 0 === strpos( $route, $prefix ) ) {
+			if ( 0 === stripos( $route, (string) $prefix ) ) {
 				return '' === $via ? 'custom' : $via;
 			}
 		}
