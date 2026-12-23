@@ -24,7 +24,7 @@ defined( 'ABSPATH' ) || exit;
  * Critical when the tables are missing, since every agent call then goes
  * unrecorded, and when no role has the approver capability. Recommended when
  * no user can approve held calls, when calls have waited over an hour, or when
- * agent writes are paused.
+ * agent writes are paused, or application passwords may use XML-RPC.
  */
 final class SiteHealth implements Service {
 
@@ -160,6 +160,10 @@ final class SiteHealth implements Service {
 
 		if ( $this->settings->is_paused() ) {
 			return self::result( 'recommended', __( 'Agent writes are paused', 'axle-agent-approvals' ), __( 'Every write by an AI agent is refused until someone resumes them. Reading still works.', 'axle-agent-approvals' ), $actions );
+		}
+
+		if ( $this->settings->get( 'allow_xmlrpc' ) ) {
+			return self::result( 'recommended', __( 'Application passwords can sign in over XML-RPC', 'axle-agent-approvals' ), __( 'Passwords without rules of their own can sign in over XML-RPC, where calls are not held, logged or paused. Turn the XML-RPC setting off on the Policies tab once no app needs it.', 'axle-agent-approvals' ), $actions );
 		}
 
 		return self::result( 'good', __( 'AI agents are governed', 'axle-agent-approvals' ), __( 'Agent calls are logged, and risky ones wait for approval.', 'axle-agent-approvals' ), $actions );
