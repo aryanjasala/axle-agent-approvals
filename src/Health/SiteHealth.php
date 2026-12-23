@@ -119,6 +119,20 @@ final class SiteHealth implements Service {
 			);
 		}
 
+		$unreadable = $this->requests->unreadable_pending();
+		if ( $unreadable > 0 ) {
+			return self::result(
+				'recommended',
+				__( 'Some held agent calls can no longer be approved', 'axle-agent-approvals' ),
+				sprintf(
+					/* translators: %d: number of requests. */
+					_n( '%d held agent call was sealed with site keys that have changed since, so what the agent sent cannot be read and it cannot be approved. Reject it, and the agent can try again.', '%d held agent calls were sealed with site keys that have changed since, so what the agents sent cannot be read and they cannot be approved. Reject them, and the agents can try again.', $unreadable, 'axle-agent-approvals' ),
+					$unreadable
+				),
+				$actions
+			);
+		}
+
 		$oldest = $this->requests->oldest_pending();
 		if ( $oldest && time() - $oldest > HOUR_IN_SECONDS ) {
 			return self::result(

@@ -476,6 +476,28 @@ final class Requests {
 	}
 
 	/**
+	 * How many waiting requests hold an input that can no longer be opened, such
+	 * as after the site's salts changed. Looks at the 50 oldest sealed ones.
+	 *
+	 * @return int
+	 */
+	public function unreadable_pending(): int {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The plugin's own table, for Site Health.
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id, input FROM %i WHERE status = %s AND created >= %s AND input LIKE %s ORDER BY id ASC LIMIT 50', Schema::requests_table(), self::PENDING, gmdate( 'Y-m-d H:i:s', time() - Settings::request_ttl() ), $wpdb->esc_like( 'aa1:' ) . '%' ), ARRAY_A );
+
+		$count = 0;
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			if ( ! empty( self::open_row( $row )['input_unreadable'] ) ) {
+				++$count;
+			}
+		}
+
+		return $count;
+	}
+
+	/**
 	 * Pending requests older than the waiting time, at most 200.
 	 *
 	 * @return array[]
