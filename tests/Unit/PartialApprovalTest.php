@@ -91,12 +91,37 @@ final class PartialApprovalTest extends AgentTestCase {
 		);
 	}
 
-	public function test_a_preview_with_one_field_or_no_keys_is_all_or_nothing(): void {
-		$one = $this->held( array( 'dry_run' => '{"supported":true,"summary":"x","changes":[{"field":"Title","before":"","after":"a","key":"title"}]}' ) );
-		$none = $this->held( array( 'dry_run' => '{"supported":true,"summary":"x","changes":[{"field":"Title","before":"","after":"a"},{"field":"Status","before":"","after":"b"}]}' ) );
+	public function test_a_rest_preview_with_one_field_or_no_keys_is_all_or_nothing(): void {
+		$one  = $this->held( array( 'source' => 'rest', 'dry_run' => '{"supported":true,"summary":"x","changes":[{"field":"Title","before":"","after":"a","key":"title"}]}' ) );
+		$none = $this->held( array( 'source' => 'rest', 'dry_run' => '{"supported":true,"summary":"x","changes":[{"field":"Title","before":"","after":"a"},{"field":"Status","before":"","after":"b"}]}' ) );
 
 		$this->assertSame( array(), Approvals::partial_fields( $one ) );
 		$this->assertSame( array(), Approvals::partial_fields( $none ) );
+	}
+
+	public function test_an_ability_without_keyed_rows_is_split_by_its_input_fields(): void {
+		$row = $this->held( array( 'dry_run' => '{"supported":false,"summary":"No preview."}' ) );
+
+		$this->assertSame( array( 'id', 'title', 'excerpt', 'status' ), array_keys( Approvals::partial_fields( $row ) ) );
+	}
+
+	public function test_a_list_or_single_field_input_stays_whole(): void {
+		$none = array( 'dry_run' => '{"supported":false,"summary":"No preview."}' );
+
+		$this->assertSame( array(), Approvals::partial_fields( $this->held( $none + array( 'input' => '[1,2,3]' ) ) ) );
+		$this->assertSame( array(), Approvals::partial_fields( $this->held( $none + array( 'input' => '{"id":5}' ) ) ) );
+		$this->assertSame( array(), Approvals::partial_fields( $this->held( $none + array( 'input' => '"text"' ) ) ) );
+	}
+
+	public function test_an_ability_without_keyed_rows_runs_with_the_ticked_input_and_records_what_was_left_out(): void {
+		$ability = $this->queue( $this->held( array( 'dry_run' => '{"supported":false,"summary":"No preview."}' ) ) );
+
+		$this->approvals->approve( 7, 1, array( 'id', 'title' ) );
+
+		$this->assertSame( array( 'id' => 5, 'title' => 'New title' ), $ability->executed[0] ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		$preview = json_decode( $this->wpdb->updated[0]['data']['dry_run'], true );
+		$this->assertSame( array( 'excerpt', 'status' ), $preview['left_out'] );
+		$this->assertSame( 'No preview.', $preview['summary'] );
 	}
 
 	public function test_only_the_ticked_fields_run_and_the_rest_is_on_record(): void {
@@ -146,7 +171,7 @@ final class PartialApprovalTest extends AgentTestCase {
 	}
 
 	public function test_a_request_without_keyed_fields_cannot_be_approved_in_part(): void {
-		$this->queue( $this->held( array( 'dry_run' => '{"supported":false,"summary":"No preview."}' ) ) );
+		$this->queue( $this->held( array( 'input' => '{"id":5}', 'dry_run' => '{"supported":false,"summary":"No preview."}' ) ) );
 
 		$result = $this->approvals->approve( 7, 1, array( 'title' ) );
 

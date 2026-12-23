@@ -251,6 +251,7 @@ final class Plugin {
 			new SiteHealth( $this->settings, $this->requests ),
 			$this->post_index,
 			$this->editor,
+			new Abilities( $this->requests, $this->classifier ),
 			new SessionSignals( $this->approvals ),
 		);
 

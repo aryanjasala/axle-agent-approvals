@@ -73,6 +73,7 @@ final class Approvals {
 		// Part of a request: the call runs with the allowed fields only, and the whole of what was asked stays on record.
 		$original = (string) $request['input'];
 		$left_out = array();
+		$dropped  = array();
 		if ( null !== $only ) {
 			$partial = $this->partial( $request, $only );
 			if ( is_wp_error( $partial ) ) {
@@ -80,6 +81,7 @@ final class Approvals {
 			}
 			$request['input'] = $partial['input'];
 			$left_out         = $partial['left_out'];
+			$dropped          = $partial['dropped'];
 		}
 
 		// The call runs as the agent's user, so the credential that made it has to still be good.
@@ -103,6 +105,8 @@ final class Approvals {
 		if ( $left_out ) {
 			/* translators: %s: field names, separated by commas. */
 			$decided['reason'] = sprintf( __( 'Approved without: %s.', 'axle-agent-approvals' ), implode( ', ', $left_out ) );
+			// The input keys, so the agent can be told exactly what did not run.
+			$decided['dry_run'] = Redactor::encode( array( 'left_out' => $dropped ) + Requests::preview( $request ), 'dry_run' );
 		}
 		if ( ! $this->requests->update( $id, $decided, Requests::PENDING ) ) {
 			return new \WP_Error( 'axle_agent_approvals_already_decided', __( 'Someone else decided this request first.', 'axle-agent-approvals' ), array( 'status' => 409 ) );
@@ -157,7 +161,8 @@ final class Approvals {
 
 	/**
 	 * The fields of a request that can be allowed one by one: the keys of the
-	 * preview rows that name the input they come from.
+	 * preview rows that name the input they come from. An ability whose preview
+	 * rows name fewer than two has its own top-level input fields instead.
 	 *
 	 * @param array $request The request row.
 	 * @return string[] Input key to the field's name in the preview.
@@ -171,6 +176,16 @@ final class Approvals {
 			}
 		}
 
+		if ( count( $fields ) < 2 && 'ability' === ( $request['source'] ?? '' ) ) {
+			$input = json_decode( (string) ( $request['input'] ?? '' ), true );
+			// A list has positions, not fields, and dropping one would turn it into something else.
+			if ( is_array( $input ) && $input && array_keys( $input ) !== range( 0, count( $input ) - 1 ) ) {
+				foreach ( array_keys( $input ) as $key ) {
+					$fields[ (string) $key ] = $fields[ (string) $key ] ?? (string) $key;
+				}
+			}
+		}
+
 		// One field is all or nothing.
 		return count( $fields ) > 1 ? $fields : array();
 	}
@@ -180,7 +195,7 @@ final class Approvals {
 	 *
 	 * @param array    $request The request row.
 	 * @param string[] $only    Input keys allowed.
-	 * @return array{input: string, left_out: string[]}|\WP_Error
+	 * @return array{input: string, left_out: string[], dropped: string[]}|\WP_Error
 	 */
 	private function partial( array $request, array $only ) {
 		$fields = self::partial_fields( $request );
@@ -204,6 +219,7 @@ final class Approvals {
 			return array(
 				'input'    => (string) $request['input'],
 				'left_out' => array(),
+				'dropped'  => array(),
 			);
 		}
 
@@ -225,6 +241,7 @@ final class Approvals {
 		return array(
 			'input'    => (string) wp_json_encode( $input ),
 			'left_out' => $left_out,
+			'dropped'  => array_map( 'strval', $drop ),
 		);
 	}
 
