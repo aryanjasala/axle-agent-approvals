@@ -529,9 +529,14 @@ final class Page implements Service {
 			wp_die( esc_html__( 'Sorry, you are not allowed to roll back agent sessions.', 'axle-agent-approvals' ), 403 );
 		}
 
+		$rows = $this->log->session_rows( $session );
+		if ( $this->log->was_truncated() ) {
+			$this->back( self::url( 'sessions', array( 'axle_agent_approvals_session' => $session ) ), 'error', __( 'This session is too long to roll back from this screen. Nothing was changed.', 'axle-agent-approvals' ) );
+		}
+
 		// Post IDs ticked as "roll back anyway"; each is a number.
 		$include = isset( $_POST['axle_agent_approvals_include'] ) ? array_map( 'absint', (array) wp_unslash( $_POST['axle_agent_approvals_include'] ) ) : array();
-		$plan    = $this->rollback->plan( $this->log->session_rows( $session ) );
+		$plan    = $this->rollback->plan( $rows );
 		$result  = $this->rollback->run( $plan, $session, $include );
 
 		$detail = sprintf(

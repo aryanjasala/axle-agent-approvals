@@ -252,34 +252,102 @@ final class Log {
 	}
 
 	/**
-	 * Every row of a session, oldest first.
+	 * Whether the last session_rows() or identity_rows() stopped at the row limit,
+	 * so there are calls it did not return.
+	 *
+	 * @var bool
+	 */
+	private bool $truncated = false;
+
+	/**
+	 * Whether the last session or identity read left calls out because it was too long.
+	 *
+	 * A rollback built from such a read would restore only part of the calls and
+	 * report it done, so callers refuse it.
+	 *
+	 * @return bool
+	 */
+	public function was_truncated(): bool {
+		return $this->truncated;
+	}
+
+	/**
+	 * Most rows a rollback reads.
+	 *
+	 * @return int
+	 */
+	public static function rollback_limit(): int {
+		/**
+		 * Filters the most calls one rollback reads. A longer session cannot be
+		 * rolled back from the screen, so nothing is restored in part.
+		 *
+		 * @param int $rows Default 50000. 100 to 500000.
+		 */
+		return max( 100, min( 500000, (int) apply_filters( 'axle_agent_approvals_rollback_limit', 50000 ) ) );
+	}
+
+	/**
+	 * Every row of a session, oldest first, read in pages of 5000.
 	 *
 	 * @param string $session Session key.
 	 * @return array[]
 	 */
 	public function session_rows( string $session ): array {
-		global $wpdb;
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The plugin's own table, for a rollback review.
-		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE session = %s ORDER BY id ASC LIMIT 5000', Schema::log_table(), $session ), ARRAY_A );
-
-		return is_array( $rows ) ? $rows : array();
+		return $this->paged( 'session', $session, 0 );
 	}
 
 	/**
-	 * Every row of an identity since a time, oldest first.
+	 * Every row of an identity since a time, oldest first, read in pages of 5000.
 	 *
 	 * @param string $identity Identity key.
 	 * @param int    $since    Unix time.
 	 * @return array[]
 	 */
 	public function identity_rows( string $identity, int $since ): array {
+		return $this->paged( 'identity', $identity, $since );
+	}
+
+	/**
+	 * Reads rows page by page, up to the rollback limit.
+	 *
+	 * @param string $column session or identity.
+	 * @param string $value  Its value.
+	 * @param int    $since  Unix time for an identity, 0 for a session.
+	 * @return array[]
+	 */
+	private function paged( string $column, string $value, int $since ): array {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The plugin's own table, for a rollback review.
-		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE identity = %s AND created >= %s ORDER BY id ASC LIMIT 5000', Schema::log_table(), $identity, gmdate( 'Y-m-d H:i:s', $since ) ), ARRAY_A );
+		$limit           = self::rollback_limit();
+		$rows            = array();
+		$last            = 0;
+		$this->truncated = false;
 
-		return is_array( $rows ) ? $rows : array();
+		$size = 5000;
+		do {
+			if ( 'session' === $column ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The plugin's own table, for a rollback review.
+				$page = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE session = %s AND id > %d ORDER BY id ASC LIMIT 5000', Schema::log_table(), $value, $last ), ARRAY_A );
+			} else {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The plugin's own table, for a rollback review.
+				$page = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE identity = %s AND created >= %s AND id > %d ORDER BY id ASC LIMIT 5000', Schema::log_table(), $value, gmdate( 'Y-m-d H:i:s', $since ), $last ), ARRAY_A );
+			}
+
+			$page = is_array( $page ) ? $page : array();
+			$got  = count( $page );
+			foreach ( $page as $row ) {
+				$rows[] = $row;
+				$last   = (int) $row['id'];
+			}
+			if ( count( $rows ) >= $limit ) {
+				// One more row tells a session of exactly the limit from a longer one.
+				$this->truncated = $got >= $size || count( $rows ) > $limit;
+				$rows            = array_slice( $rows, 0, $limit );
+				break;
+			}
+		} while ( $got === $size );
+
+		return $rows;
 	}
 
 	/**
