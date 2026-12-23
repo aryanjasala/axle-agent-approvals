@@ -52,6 +52,7 @@ final class Settings {
 			'webhook_by'     => 0,
 			'batch_minutes'  => 5,
 			'reminder_hours' => 4,
+			'allow_xmlrpc'   => false,
 			'defaults'       => array(
 				'readonly'    => self::ALLOW,
 				'write'       => self::ALLOW,
@@ -170,6 +171,7 @@ final class Settings {
 			'webhook_by'     => max( 0, (int) ( $value['webhook_by'] ?? 0 ) ),
 			'batch_minutes'  => isset( $value['batch_minutes'] ) ? max( 0, min( 60, (int) $value['batch_minutes'] ) ) : $defaults['batch_minutes'],
 			'reminder_hours' => isset( $value['reminder_hours'] ) ? max( 0, min( 168, (int) $value['reminder_hours'] ) ) : $defaults['reminder_hours'],
+			'allow_xmlrpc'   => ! empty( $value['allow_xmlrpc'] ),
 			'defaults'       => $defaults['defaults'],
 		);
 

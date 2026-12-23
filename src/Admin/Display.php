@@ -129,6 +129,7 @@ final class Display {
 				'mcp'           => __( 'MCP', 'axle-agent-approvals' ),
 				'abilities-api' => __( 'Abilities API', 'axle-agent-approvals' ),
 				'custom'        => __( 'Custom code', 'axle-agent-approvals' ),
+				'xml-rpc'       => __( 'XML-RPC', 'axle-agent-approvals' ),
 			)
 		);
 
@@ -170,19 +171,20 @@ final class Display {
 		$labels = (array) apply_filters(
 			'axle_agent_approvals_result_labels',
 			array(
-				'ok'                                => __( 'OK', 'axle-agent-approvals' ),
-				'axle_agent_approvals_pending'      => __( 'Waiting for approval', 'axle-agent-approvals' ),
-				'axle_agent_approvals_denied'       => __( 'Refused by a rule', 'axle-agent-approvals' ),
-				'axle_agent_approvals_paused'       => __( 'Agent writes are paused', 'axle-agent-approvals' ),
-				'axle_agent_approvals_rate_limited' => __( 'Over the rate limit', 'axle-agent-approvals' ),
-				'axle_agent_approvals_exception'    => __( 'The call threw an error', 'axle-agent-approvals' ),
-				'axle_read_only_mode'               => __( 'Refused: the site is frozen', 'axle-agent-approvals' ),
-				'site_read_only_mode'               => __( 'Refused: the site is frozen', 'axle-agent-approvals' ),
-				'rest_forbidden'                    => __( 'Not allowed', 'axle-agent-approvals' ),
-				'rest_no_route'                     => __( 'No such route', 'axle-agent-approvals' ),
-				'rest_invalid_param'                => __( 'Invalid input', 'axle-agent-approvals' ),
-				'ability_invalid_input'             => __( 'Invalid input', 'axle-agent-approvals' ),
-				'ability_invalid_permissions'       => __( 'Not allowed', 'axle-agent-approvals' ),
+				'ok'                                  => __( 'OK', 'axle-agent-approvals' ),
+				'axle_agent_approvals_pending'        => __( 'Waiting for approval', 'axle-agent-approvals' ),
+				'axle_agent_approvals_denied'         => __( 'Refused by a rule', 'axle-agent-approvals' ),
+				'axle_agent_approvals_paused'         => __( 'Agent writes are paused', 'axle-agent-approvals' ),
+				'axle_agent_approvals_rate_limited'   => __( 'Over the rate limit', 'axle-agent-approvals' ),
+				'axle_agent_approvals_exception'      => __( 'The call threw an error', 'axle-agent-approvals' ),
+				'axle_agent_approvals_xmlrpc_refused' => __( 'Sign-in refused', 'axle-agent-approvals' ),
+				'axle_read_only_mode'                 => __( 'Refused: the site is frozen', 'axle-agent-approvals' ),
+				'site_read_only_mode'                 => __( 'Refused: the site is frozen', 'axle-agent-approvals' ),
+				'rest_forbidden'                      => __( 'Not allowed', 'axle-agent-approvals' ),
+				'rest_no_route'                       => __( 'No such route', 'axle-agent-approvals' ),
+				'rest_invalid_param'                  => __( 'Invalid input', 'axle-agent-approvals' ),
+				'ability_invalid_input'               => __( 'Invalid input', 'axle-agent-approvals' ),
+				'ability_invalid_permissions'         => __( 'Not allowed', 'axle-agent-approvals' ),
 			)
 		);
 
@@ -274,6 +276,8 @@ final class Display {
 			'approved'            => __( 'Approved', 'axle-agent-approvals' ),
 			'filter'              => __( 'Custom code', 'axle-agent-approvals' ),
 			'refused'             => __( 'Another plugin', 'axle-agent-approvals' ),
+			'xmlrpc_off'          => __( 'Application passwords cannot use XML-RPC', 'axle-agent-approvals' ),
+			'xmlrpc_rules'        => __( 'This password has rules, so no XML-RPC', 'axle-agent-approvals' ),
 			// A refusal by another plugin stores its error code as the reason.
 			'axle_read_only_mode' => __( 'Axle Read-Only Mode freeze', 'axle-agent-approvals' ),
 			'site_read_only_mode' => __( 'Axle Read-Only Mode freeze', 'axle-agent-approvals' ),
