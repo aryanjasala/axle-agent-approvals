@@ -233,6 +233,7 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_hold_self_changes` | filter | `( bool $hold, array $call )`. Whether an agent's REST call that would deactivate, delete or update this plugin waits for a person. Default true. Never applies to people in wp-admin |
 | `axle_agent_approvals_count_cache_ttl` | filter | `( int $seconds )`. How long a person's waiting count is kept between page loads on a site with no persistent object cache. Default 60, 0 to 3600 |
 | `axle_agent_approvals_payload_limit` | filter | `( int $bytes, string $context )`. Most bytes stored per `input`, `result` (16384) or `dry_run` (65536). Bigger values become a marked preview |
+| `axle_agent_approvals_cleanup_budget` | filter | `( int $seconds )`. How long one clean-up may spend deleting old rows, 1000 at a time. Default 20, 1 to 300 |
 | `axle_agent_approvals_retention_days` | filter | `( int $days )`. Days log entries and decided requests are kept. Default 30 |
 | `axle_agent_approvals_starter_rules` | filter | `( array[] $rules )`. The rules a site starts with, which hold plugin, theme, user, application password and settings changes. Saved once, only on a site with no rules. Return an empty array to start with none |
 | `axle_agent_approvals_dry_run` | filter | `( array\|null $preview, array $call )`. Your own preview: `summary`, `changes` (`field`, `before`, `after`), optional `object` (`type`, `id`, `label`, `url`) |
@@ -437,7 +438,7 @@ The log and the queue hold user IDs, IP addresses and what agents sent, which ca
 - **Tools > Erase Personal Data** removes the user, IP address and input from their calls and requests, and their name from the changes they undid, keeping a record that the calls happened, and rejects their pending requests
 - the webhook gets no secrets and, for objects its owner could not open, no details
 - **Settings > Privacy** gets suggested text
-- log entries are deleted after 30 days (`axle_agent_approvals_retention_days`), and `axle_agent_approvals_client_ip` can keep IP addresses out entirely
+- log entries are deleted after 30 days (`axle_agent_approvals_retention_days`), 1000 at a time until none are left or a 20 second budget ends (`axle_agent_approvals_cleanup_budget`), and `axle_agent_approvals_client_ip` can keep IP addresses out entirely
 
 ## Limits
 

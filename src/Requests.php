@@ -479,16 +479,20 @@ final class Requests {
 	}
 
 	/**
-	 * Deletes decided requests older than the retention period, at most 1000 per run.
+	 * Deletes decided requests older than the retention period.
 	 *
 	 * @param int $days Days to keep.
-	 * @return int Rows deleted.
+	 * @return int Rows deleted, in batches of 1000 until none are left or the time budget ends.
 	 */
 	public function purge( int $days ): int {
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Batched clean-up of the plugin's own table.
-		return (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE status <> %s AND created < %s ORDER BY id ASC LIMIT 1000', Schema::requests_table(), self::PENDING, gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS ) ) );
+		return Cleanup::batches(
+			function () use ( $wpdb, $days ): int {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Batched clean-up of the plugin's own table.
+				return (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE status <> %s AND created < %s ORDER BY id ASC LIMIT %d', Schema::requests_table(), self::PENDING, gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS ), Cleanup::BATCH ) );
+			}
+		);
 	}
 
 	/**
