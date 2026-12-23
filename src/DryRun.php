@@ -420,7 +420,9 @@ final class DryRun {
 			'type'  => 'user',
 			'id'    => $user_id,
 			'label' => $user->user_login,
-			'url'   => (string) get_edit_user_link( $user_id ),
+			// Not get_edit_user_link(): the preview is built as the agent, so for its own account that
+			// link is profile.php, which would take the approver to their own profile.
+			'url'   => add_query_arg( 'user_id', $user_id, admin_url( 'user-edit.php' ) ),
 		);
 
 		if ( 'DELETE' === $method ) {
