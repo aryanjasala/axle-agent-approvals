@@ -139,7 +139,7 @@ A preview says what a call claims to do. **Run in rehearsal** (or `wp axle-agent
 - It only runs when every table of the site is InnoDB. Otherwise the button says why it is not offered, and the request can only be approved or rejected.
 - Web requests made with the WordPress HTTP API are blocked and listed by method and host, and `wp_mail()` is blocked and counted.
 - The object cache is flushed afterwards, so it holds nothing from the rehearsal. The AUTO_INCREMENT counters of the tables move on, and the log row of the rehearsed call is rolled back with the rest.
-- A REST call that installs, changes or deletes plugins, themes or media files is never rehearsed, because a rollback cannot bring files back. Files a call writes, other databases and network calls that do not use WordPress are not seen and not stopped. The report says so every time.
+- A REST call that installs, changes or deletes plugins, themes or media files is never rehearsed, because a rollback cannot bring files back. File changes made through WordPress (`WP_Filesystem`, uploads and sideloads, `wp_upload_bits()`, the image editor, `.htaccess` rewrites and `wp_delete_file()`) are refused and listed. A file a call writes or deletes with plain PHP cannot be caught: that change really happens and is not listed. Other databases and network calls that do not use WordPress are not stopped either. The screen and the report say so every time.
 - One rehearsal runs at a time. The report is kept for ten minutes and is not stored in the database.
 
 ## Telling approvers
@@ -302,7 +302,7 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_call_denied` | action | `( array $call, array $identity, array $decision )`. A call was refused by a rule, the pause or the rate limit |
 | `axle_agent_approvals_call_refused` | action | `( array $call, array $identity, WP_Error $error )`. Another plugin refused an agent call before it ran, such as Axle Read-Only Mode during a freeze |
 | `axle_agent_approvals_request_held` | action | `( array $request, array $call, array $decision )`. A call was held for approval |
-| `axle_agent_approvals_request_rehearsed` | action | `( array $request, array $report )`. A held request was rehearsed and rolled back. `$report`: `status`, `code`, `result`, `tables`, `options`, `posts`, `http`, `mail`, `neutralised`, `duration_ms`, `notes` |
+| `axle_agent_approvals_request_rehearsed` | action | `( array $request, array $report )`. A held request was rehearsed and rolled back. `$report`: `status`, `code`, `result`, `tables`, `options`, `posts`, `http`, `mail`, `files`, `neutralised`, `duration_ms`, `notes` |
 | `axle_agent_approvals_preset_applied` | action | `( string $uuid, string $preset, array $rules )`. A preset's rules were saved for an application password |
 | `axle_agent_approvals_preset_forgotten` | action | `( string $uuid, int $removed )`. The rules of a revoked application password were removed |
 | `axle_agent_approvals_xmlrpc_refused` | action | `( array $item, WP_User $user )`. An XML-RPC sign-in with an application password was refused |
