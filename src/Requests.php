@@ -63,6 +63,11 @@ final class Requests {
 			$row['object_id']   = $object['id'];
 		}
 
+		// What the agent sent waits sealed, so a copy of the database does not carry keys or passwords in the clear.
+		if ( is_string( $row['input'] ) ) {
+			$row['input'] = Vault::seal( $row['input'] );
+		}
+
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- The plugin's own table; the pending count cache is cleared below.
 		if ( ! $wpdb->insert( Schema::requests_table(), $row ) ) {
 			return 0;
@@ -71,6 +76,32 @@ final class Requests {
 		self::flush();
 
 		return (int) $wpdb->insert_id;
+	}
+
+	/**
+	 * A row with its input opened, for every reader of a request.
+	 *
+	 * @param array $row Request row.
+	 * @return array
+	 */
+	public static function open_row( array $row ): array {
+		if ( isset( $row['input'] ) && is_string( $row['input'] ) && Vault::is_sealed( $row['input'] ) ) {
+			$row['input'] = Vault::open( $row['input'] );
+			// A sealed input that did not open, such as after the salts changed: the request must not run on an empty input.
+			$row['input_unreadable'] = '' === $row['input'];
+		}
+
+		return $row;
+	}
+
+	/**
+	 * Rows with their input opened.
+	 *
+	 * @param array[] $rows Request rows.
+	 * @return array[]
+	 */
+	public static function open_rows( array $rows ): array {
+		return array_map( array( self::class, 'open_row' ), $rows );
 	}
 
 	/**
@@ -114,7 +145,7 @@ final class Requests {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- A request changes status from other requests; always read fresh.
 		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', Schema::requests_table(), $id ), ARRAY_A );
 
-		return is_array( $row ) ? $row : null;
+		return is_array( $row ) ? self::open_row( $row ) : null;
 	}
 
 	/**
@@ -163,7 +194,7 @@ final class Requests {
 		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE id IN ({$placeholders}) ORDER BY id ASC", array_merge( array( Schema::requests_table() ), $ids ) ), ARRAY_A );
 		// phpcs:enable
 
-		return is_array( $rows ) ? $rows : array();
+		return self::open_rows( is_array( $rows ) ? $rows : array() );
 	}
 
 	/**
@@ -180,7 +211,7 @@ final class Requests {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Hourly check of the plugin's own table.
 		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE status = %s AND created >= %s AND created < %s ORDER BY id ASC LIMIT 100', Schema::requests_table(), self::PENDING, gmdate( 'Y-m-d H:i:s', time() - $ttl ), gmdate( 'Y-m-d H:i:s', time() - $ttl + $lead ) ), ARRAY_A );
 
-		return is_array( $rows ) ? $rows : array();
+		return self::open_rows( is_array( $rows ) ? $rows : array() );
 	}
 
 	/**
@@ -238,7 +269,7 @@ final class Requests {
 		// phpcs:enable
 
 		return array(
-			'rows'  => is_array( $rows ) ? $rows : array(),
+			'rows'  => self::open_rows( is_array( $rows ) ? $rows : array() ),
 			'total' => $total,
 		);
 	}
@@ -377,7 +408,7 @@ final class Requests {
 		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id, source, target, method, identity, user_id, object_type, object_id, input FROM %i WHERE status = %s AND created >= %s ORDER BY id DESC LIMIT %d', Schema::requests_table(), self::PENDING, gmdate( 'Y-m-d H:i:s', time() - Settings::request_ttl() ), $scan ), ARRAY_A );
 
 		$found = array();
-		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+		foreach ( self::open_rows( is_array( $rows ) ? $rows : array() ) as $row ) {
 			if ( Review::can( $row, $user_id ) ) {
 				$found[] = $row;
 				if ( $limit > 0 && count( $found ) >= $limit ) {
@@ -408,7 +439,7 @@ final class Requests {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The plugin's own table, indexed on the object; read when an editor opens the post.
 		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE object_id = %d AND object_type = %s AND status = %s AND created >= %s ORDER BY id DESC LIMIT 20', Schema::requests_table(), $id, $type, self::PENDING, gmdate( 'Y-m-d H:i:s', time() - Settings::request_ttl() ) ), ARRAY_A );
 
-		return is_array( $rows ) ? $rows : array();
+		return self::open_rows( is_array( $rows ) ? $rows : array() );
 	}
 
 	/**
@@ -427,7 +458,7 @@ final class Requests {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The plugin's own table, read when a session report names the user.
 		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE status = %s AND user_id = %d AND identity LIKE %s ORDER BY id ASC LIMIT 500', Schema::requests_table(), self::PENDING, $user_id, $wpdb->esc_like( 'app:' ) . '%' ), ARRAY_A );
 
-		return is_array( $rows ) ? $rows : array();
+		return self::open_rows( is_array( $rows ) ? $rows : array() );
 	}
 
 	/**
@@ -455,7 +486,7 @@ final class Requests {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Batched clean-up of the plugin's own table.
 		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE status = %s AND created < %s ORDER BY id ASC LIMIT 200', Schema::requests_table(), self::PENDING, gmdate( 'Y-m-d H:i:s', time() - Settings::request_ttl() ) ), ARRAY_A );
 
-		return is_array( $rows ) ? $rows : array();
+		return self::open_rows( is_array( $rows ) ? $rows : array() );
 	}
 
 	/**
@@ -509,7 +540,7 @@ final class Requests {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Paged export, run once per request.
 		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE user_id = %d ORDER BY id ASC LIMIT %d OFFSET %d', Schema::requests_table(), $user_id, $per, ( max( 1, $page ) - 1 ) * $per ), ARRAY_A );
 
-		return is_array( $rows ) ? $rows : array();
+		return self::open_rows( is_array( $rows ) ? $rows : array() );
 	}
 
 	/**
