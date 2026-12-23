@@ -147,7 +147,7 @@ No. It runs as the user the agent signed in as, so that user's permissions still
 
 = What can a session rollback undo? =
 
-Posts, pages and other post types: edits go back to the revision saved just before the agent's first change in the session, with the old status, and posts the agent created go to the trash. A post a person saved after the agent did is flagged and left alone unless you tick it. Settings, custom fields and term lists the agent changed are put back too, and the plan lists each old value first. Users, menus, plugins and anything deleted permanently are listed as not reversible here. With Activity Log with Undo active, the screen links to it for those.
+Posts, pages and other post types: edits go back to the revision saved just before the agent's first change in the session, with the old status, and posts the agent created go to the trash. A post a person saved after the agent did is flagged and left alone unless you tick it. Settings, custom fields and term lists the agent changed are put back too, and the plan lists each old value first. Users, deleted menus, plugins and anything else deleted permanently are listed as not reversible here. With Activity Log with Undo active, the screen links to it for those.
 
 = What counts as an agent call? =
 
