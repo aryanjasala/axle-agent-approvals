@@ -523,7 +523,7 @@ final class Command {
 
 		\WP_CLI::confirm( 'Roll back these changes?', $assoc_args );
 		$result = $this->rollback->run( $plan, $scope, $include );
-		$done = sprintf( 'Restored %d, moved to the trash %d, failed %d, skipped %d, left alone because a person saved them since %d, settings, custom fields and term lists put back %d.', $result['restored'], $result['trashed'], $result['failed'], $result['skipped'], $result['edited'], $result['values'] );
+		$done   = sprintf( 'Restored %d, moved to the trash %d, failed %d, skipped %d, left alone because a person saved them since %d, settings, custom fields and term lists put back %d.', $result['restored'], $result['trashed'], $result['failed'], $result['skipped'], $result['edited'], $result['values'] );
 		if ( $result['failed'] ) {
 			\WP_CLI::error( $done );
 		}
