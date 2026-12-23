@@ -448,7 +448,7 @@ The log and the queue hold user IDs, IP addresses and what agents sent, which ca
 - Undoing one change in the editor works on the latest agent change to a post. When a person saved the post since, it warns first, and **Undo anyway** keeps what they saved in the revisions.
 - Only post changes can be rolled back here. Options, terms, users, menus and anything deleted permanently are listed as not reversible.
 - A held REST call is sent again with the same route, query and JSON body. Calls that upload files are not replayed with the file.
-- The rate limit counts calls in the log, so it is exact per site but costs a small indexed query per agent call.
+- The rate limit counts calls in the log, which costs a small indexed query per agent call, and also counts each call when it is decided, in the object cache or a short transient, so a burst of parallel calls sees its own calls before any of them is logged. Without a persistent object cache the burst count is not atomic, so a very tight burst can still pass a few calls over the limit.
 - A webhook has one address for the whole site and no sign-in, so it cannot tell who reads the channel. Use a private channel, and keep in mind that details are shown for what the person who saved it could open.
 - Burst messages and reminders go out when WP-Cron runs. On a site with cron turned off, run it from the system.
 - The IP address is the one PHP sees. Behind a proxy that does not pass the visitor's address through, it is the proxy's; use `axle_agent_approvals_client_ip` to read a trusted header.

@@ -109,10 +109,11 @@ final class Policy {
 		$limit  = (int) $policy['rate_limit'];
 		$recent = 0;
 		if ( $limit > 0 && ! ( 'readonly' !== $call['kind'] && $this->settings->is_paused() ) ) {
-			$recent = $this->log->recent_calls( (string) $identity['key'] );
+			// The log only sees a call once it finished, so parallel calls are counted here as well.
+			$recent = max( $this->log->recent_calls( (string) $identity['key'] ), $this->log->burst( (string) $identity['key'] ) );
 		}
 
-		return self::resolve(
+		$decision = self::resolve(
 			$call,
 			$identity,
 			$policy,
@@ -121,6 +122,12 @@ final class Policy {
 				'recent' => $recent,
 			)
 		);
+
+		if ( $limit > 0 && ! in_array( $decision['reason'], array( 'rate_limit', 'paused' ), true ) && Settings::DENY !== $decision['action'] ) {
+			$this->log->burst( (string) $identity['key'], true );
+		}
+
+		return $decision;
 	}
 
 	/**
