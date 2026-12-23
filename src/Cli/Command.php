@@ -599,6 +599,10 @@ final class Command {
 		// WP-CLI has no signed-in person, so this shows the change; held requests need an approver and are left out.
 		$data = $this->editor->state( $post, 0 )['change'];
 		if ( null === $data ) {
+			if ( 'json' === ( $assoc_args['format'] ?? 'yaml' ) ) {
+				\WP_CLI::line( 'null' );
+				return;
+			}
 			\WP_CLI::success( 'No agent has changed this post.' );
 			return;
 		}
@@ -1136,7 +1140,8 @@ final class Command {
 			'unknown'        => $settings['defaults']['unknown'],
 		);
 
-		if ( $changes ) {
+		// Only under the table: a script reading json, csv or yaml gets the rows and nothing else.
+		if ( $changes && 'table' === ( $assoc_args['format'] ?? 'table' ) ) {
 			\WP_CLI::success( 'Settings saved.' );
 		}
 		self::format( $assoc_args, array( $data ), array_keys( $data ) );
@@ -1220,7 +1225,8 @@ final class Command {
 		}
 
 		$prefs = $changes ? Preferences::save( (int) $user->ID, $changes ) : Preferences::get( (int) $user->ID );
-		if ( $changes ) {
+		// Only under the table: a script reading json, csv or yaml gets the rows and nothing else.
+		if ( $changes && 'table' === ( $assoc_args['format'] ?? 'table' ) ) {
 			\WP_CLI::success( 'Notification settings saved.' );
 		}
 
