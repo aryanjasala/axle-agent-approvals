@@ -156,6 +156,13 @@ final class PoliciesView {
 			(int) $settings['retention_days'],
 			esc_html__( 'days', 'axle-agent-approvals' )
 		);
+		printf(
+			'<tr><th scope="row">%1$s</th><td><label><input type="checkbox" name="axle_agent_approvals_allow_xmlrpc" value="1"%2$s aria-describedby="axle-agent-approvals-xmlrpc-help"> %3$s</label><p class="description" id="axle-agent-approvals-xmlrpc-help">%4$s</p></td></tr>',
+			esc_html__( 'XML-RPC', 'axle-agent-approvals' ),
+			checked( $settings['allow_xmlrpc'], true, false ),
+			esc_html__( 'Allow application passwords without rules of their own over XML-RPC', 'axle-agent-approvals' ),
+			esc_html__( 'Off, older apps that sign in over XML-RPC with an application password, such as some mobile and desktop publishing apps, stop working. On, they work again, and their XML-RPC calls are not held, logged or paused. Passwords with a preset, or with deny or approval rules, stay refused. Signing in with the account password is not affected.', 'axle-agent-approvals' )
+		);
 		echo '</tbody></table></section>';
 
 		echo '<section class="axle-card" id="axle-agent-approvals-notifications" aria-labelledby="axle-agent-approvals-notifications-title"><h2 class="axle-card__title" id="axle-agent-approvals-notifications-title">' . esc_html__( 'Notifications and webhook', 'axle-agent-approvals' ) . '</h2>';

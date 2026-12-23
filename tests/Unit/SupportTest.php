@@ -212,6 +212,11 @@ final class SupportTest extends AgentTestCase {
 		$health                                     = new SiteHealth( new \AryanX\Axle\AgentApprovals\Settings(), $this->requests );
 		$this->assertSame( 'The approval webhook is failing', $health->run()['label'] );
 
+		$this->options['axle_agent_approvals_settings'] = array( 'allow_xmlrpc' => true );
+		$this->wpdb->returns['get_var']             = array( 'wp_axle_agent_approvals_log', 'wp_axle_agent_approvals_requests', 'wp_axle_agent_approvals_posts', null );
+		$health                                     = new SiteHealth( new \AryanX\Axle\AgentApprovals\Settings(), $this->requests );
+		$this->assertSame( 'Application passwords can sign in over XML-RPC', $health->run()['label'] );
+
 		$this->options['axle_agent_approvals_settings'] = array();
 		$this->wpdb->returns['get_var']             = array( 'wp_axle_agent_approvals_log', 'wp_axle_agent_approvals_requests', 'wp_axle_agent_approvals_posts', null );
 		$health                                     = new SiteHealth( new \AryanX\Axle\AgentApprovals\Settings(), $this->requests );

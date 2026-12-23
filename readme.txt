@@ -171,7 +171,11 @@ Yes. When you create an application password on your profile, **What may this ag
 
 = Can an application password with a preset be used over XML-RPC? =
 
-No. Rules cannot be applied to XML-RPC calls, so a password with a preset, or with its own deny or approval rules, cannot sign in over XML-RPC. Passwords without rules of their own keep working there. The `axle_agent_approvals_allow_xmlrpc` filter allows it if you need to.
+No. Rules cannot be applied to XML-RPC calls, so a password with a preset, or with its own deny or approval rules, cannot sign in over XML-RPC, even when the XML-RPC setting is on. The `axle_agent_approvals_allow_xmlrpc` filter allows it if you need to.
+
+= My publishing app stopped signing in. Why? =
+
+It signs in over XML-RPC with an application password. Calls made there cannot be held, logged or paused, so application passwords are refused over XML-RPC. This affects older apps, such as some mobile and desktop publishing apps. To let them in again, tick Allow application passwords without rules of their own over XML-RPC under Tools > AI Agents > Policies, or run `wp axle-agent-approvals settings --allow-xmlrpc=on`. Their XML-RPC calls are then not held, logged or paused. Signing in with the account password is not affected.
 
 = Can a call that uploads a file be held? =
 

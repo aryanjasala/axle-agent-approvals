@@ -241,7 +241,7 @@ final class Plugin {
 			new Changes( $this->context ),
 			new AbilityGuard( $this->gate, $this->context ),
 			new RestGuard( $this->gate ),
-			new XmlRpcGuard( $this->settings ),
+			new XmlRpcGuard( $this->settings, $this->log, $this->context ),
 			$this->notifier,
 			new Preferences(),
 			new Presets( $this->settings ),

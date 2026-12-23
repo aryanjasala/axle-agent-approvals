@@ -674,6 +674,7 @@ final class Page implements Service {
 				'webhook_by'     => '' === $url ? 0 : $by,
 				'batch_minutes'  => isset( $_POST['axle_agent_approvals_batch_minutes'] ) ? absint( $_POST['axle_agent_approvals_batch_minutes'] ) : 5,
 				'reminder_hours' => isset( $_POST['axle_agent_approvals_reminder_hours'] ) ? absint( $_POST['axle_agent_approvals_reminder_hours'] ) : 4,
+				'allow_xmlrpc'   => ! empty( $_POST['axle_agent_approvals_allow_xmlrpc'] ),
 				'defaults'       => $posted['defaults'],
 			)
 		);

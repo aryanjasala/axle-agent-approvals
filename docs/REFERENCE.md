@@ -59,7 +59,15 @@ Rules are saved under **Tools > AI Agents > Policies** or with `wp axle-agent-ap
 
 When you create an application password on your profile, **What may this agent do?** offers a preset: **Reader** (every write refused), **Content editor** (changes to users, plugins, themes and settings refused, every other write waits for approval) and **Shop only** (writes to `/wp/v2/` refused, deletes under `/wc/` wait). The choice adds rules of the agent scope for that password's UUID, shown on the Policies tab, and they are removed when the password is revoked. The same choice is the `axle_agent_approvals_preset` parameter of the REST request that creates a password, so scripts can send it too, and `wp axle-agent-approvals apply-preset <uuid> <preset>` adds it to a password that exists.
 
-Presets only deny or hold, never allow, so one can never loosen the site's policy. They match REST routes and abilities run over REST by method and route; an ability run through MCP has no HTTP method, so a preset that matches on a method does not reach it. Add rules by ability name for those. A password with rules of its own cannot sign in over XML-RPC.
+Presets only deny or hold, never allow, so one can never loosen the site's policy. They match REST routes and abilities run over REST by method and route; an ability run through MCP has no HTTP method, so a preset that matches on a method does not reach it. Add rules by ability name for those. A password with rules of its own cannot sign in over XML-RPC, whatever the XML-RPC setting says.
+
+### XML-RPC
+
+XML-RPC calls do not go through the policy, so they cannot be held, logged one by one or paused. Every application password is therefore refused at XML-RPC sign-in, on new and existing sites. Older apps that sign in over XML-RPC with an application password, such as some mobile and desktop publishing apps, stop working.
+
+To let them in again, tick **Allow application passwords without rules of their own over XML-RPC** under **Tools > AI Agents > Policies**, or run `wp axle-agent-approvals settings --allow-xmlrpc=on`. Their XML-RPC calls are then not held, logged or paused, and Site Health says the setting is on. A password with a preset, or with its own deny or approval rules, stays refused. `axle_agent_approvals_allow_xmlrpc` has the last word in both cases. Signing in over XML-RPC with the account password is not affected.
+
+A refused sign-in is logged as **denied**, with the user, the application password's name and no password, at most once an hour for each application password (`axle_agent_approvals_xmlrpc_log_interval`). The client is told why (`axle_agent_approvals_xmlrpc_message`).
 
 ### Abilities and REST routes
 
@@ -225,7 +233,9 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_policy` | filter | `( array $decision, array $call, array $identity )`. The final decision: `action` (`allow`, `deny`, `require_approval`), `reason`, `rule`. Invalid actions are ignored, and a pause still refuses writes |
 | `axle_agent_approvals_default_rules` | filter | `( array $defaults )`. Action per kind: `readonly`, `write`, `destructive`. Invalid values keep the setting |
 | `axle_agent_approvals_credential_presets` | filter | `( array $presets )`. The presets offered when an application password is created: `label`, `description` and `rules` (`pattern`, `action`). Only `deny` and `require_approval` are kept. Default reader, drafts and shop |
-| `axle_agent_approvals_allow_xmlrpc` | filter | `( bool $allow, array $item, WP_User $user )`. Whether an application password with a preset or deny rules may sign in over XML-RPC, where its rules are not applied. Default false |
+| `axle_agent_approvals_allow_xmlrpc` | filter | `( bool $allow, array $item, WP_User $user )`. Whether an application password may sign in over XML-RPC, where calls are not held, logged or paused and no rules are applied. Default true only when the XML-RPC setting is on and the password has no preset, deny or approval rules |
+| `axle_agent_approvals_xmlrpc_message` | filter | `( string $message, array $item, bool $scoped )`. What an XML-RPC client is told when its application password is refused. An empty value keeps the default |
+| `axle_agent_approvals_xmlrpc_log_interval` | filter | `( int $seconds )`. How long one application password's refused sign-ins count as one log entry. Default 3600, 60 to 86400 |
 | `axle_agent_approvals_rules` | filter | `( array[] $rules )`. Add rules in code: `scope`, `subject`, `pattern`, `action`. Invalid rules are dropped |
 | `axle_agent_approvals_simulation_days` | filter | `( int $days )`. Days of history a simulation replays. Default 30, 1 to 365 |
 | `axle_agent_approvals_simulation_max_calls` | filter | `( int $calls )`. Most logged calls one replay reads, the newest kept. Default 20000, 100 to 200000 |
@@ -398,7 +408,7 @@ wp axle-agent-approvals delete-rule <id>
 wp axle-agent-approvals simulate [--policy=<file>] [--without-rule=<id>] [--days=<n>] [--format=<format>]   # try a draft on past calls, saves nothing
 wp axle-agent-approvals evidence <session> > evidence.json   # signed JSON evidence for a session, on standard output
 wp axle-agent-approvals verify-evidence <file>               # check the signature
-wp axle-agent-approvals settings [--rate-limit=<n>] [--retention-days=<n>] [--email=on|off] [--notice=on|off] [--webhook-url=<url>] [--webhook-format=json|slack] [--batch-minutes=<n>] [--reminder-hours=<n>] [--readonly=<action>] [--write=<action>] [--destructive=<action>] [--unknown=<action>]
+wp axle-agent-approvals settings [--rate-limit=<n>] [--retention-days=<n>] [--email=on|off] [--notice=on|off] [--webhook-url=<url>] [--webhook-format=json|slack] [--batch-minutes=<n>] [--reminder-hours=<n>] [--allow-xmlrpc=on|off] [--readonly=<action>] [--write=<action>] [--destructive=<action>] [--unknown=<action>]
 wp axle-agent-approvals notify-test                       # send a test message to the webhook
 wp axle-agent-approvals notify-user <user> [--email=on|off] [--reminder=on|off] [--notice=on|off] [--format=<format>]
 wp axle-agent-approvals remind                            # remind about requests close to expiring now
@@ -458,7 +468,7 @@ On a session's review screen, **Download signed evidence** gives a JSON file: th
 | `{prefix}axle_agent_approvals_log` table | One row per agent call: time, identity, agent name, user, session, how it came in, ability or route, method, kind, outcome, reason, result, request ID, duration, IP address, input (secrets removed, cut at 16 KB), the posts it changed, and when it was rolled back |
 | `{prefix}axle_agent_approvals_requests` table | One row per held call: time, identity, agent, user, session, ability or route, method, input (full until decided, then with secrets removed), status, who decided and when, reason, result, the dry-run preview and the object it names (type and ID), so a post can find the requests held on it |
 | `{prefix}axle_agent_approvals_posts` table | One row per post an agent call created or updated: the post, the log row of the call, when, how, and when and by whom it was undone. Follows the log's retention |
-| `axle_agent_approvals_settings` option | Pause, rate limit, retention, notifications and the defaults per kind |
+| `axle_agent_approvals_settings` option | Pause, rate limit, retention, notifications, the XML-RPC switch and the defaults per kind |
 | `axle_agent_approvals_rules` option | Saved rules |
 | `axle_agent_approvals_outbox`, `axle_agent_approvals_last_notified`, `axle_agent_approvals_reminded` and `axle_agent_approvals_webhook_status` options | Requests waiting for the end of a burst, when the last message went out, requests already reminded about, and how the last webhook message went. Not loaded on every request |
 | `axle_agent_approvals_notify` user meta | One person's email, reminder and toolbar count settings |
@@ -486,7 +496,7 @@ The log and the queue hold user IDs, IP addresses and what agents sent, which ca
 
 ## Limits
 
-- XML-RPC calls are not checked against the policy. An application password with a preset, or with its own deny or approval rules, is refused at XML-RPC sign-in; one without rules of its own works there and is not logged. Agents use the REST API and the Abilities API.
+- XML-RPC calls are not checked against the policy. Application passwords are refused at XML-RPC sign-in unless you allow it, see [XML-RPC](#xml-rpc). Agents use the REST API and the Abilities API.
 - Agents that sign in some other way, such as a JWT or OAuth plugin, are not recognised by default. Mark their requests with `axle_agent_approvals_is_agent_request`.
 - Undoing one change in the editor works on the latest agent change to a post. When a person saved the post since, it warns first, and **Undo anyway** keeps what they saved in the revisions.
 - Posts, settings, custom fields and term lists can be rolled back here. Users, deleted menus, plugins and anything else deleted permanently are listed as not reversible, and a setting that looks like a secret is not recorded.

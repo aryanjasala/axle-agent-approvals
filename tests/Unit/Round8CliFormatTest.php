@@ -44,6 +44,14 @@ final class Round8CliFormatTest extends AgentTestCase {
 		$this->assertSame( array(), \WP_CLI::$lines );
 	}
 
+	public function test_the_xmlrpc_setting_can_be_switched(): void {
+		$this->cli()->settings( array(), array( 'allow-xmlrpc' => 'on' ) );
+		$this->assertTrue( $this->settings->get( 'allow_xmlrpc' ) );
+
+		$this->cli()->settings( array(), array( 'allow-xmlrpc' => 'off' ) );
+		$this->assertFalse( $this->settings->get( 'allow_xmlrpc' ) );
+	}
+
 	public function test_saving_a_persons_notifications_adds_no_line_to_json(): void {
 		Functions\when( 'get_user_by' )->justReturn(
 			(object) array(
