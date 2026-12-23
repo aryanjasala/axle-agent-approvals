@@ -419,7 +419,7 @@ final class RequestsView {
 
 		$sent = (array) json_decode( \AryanX\Axle\AgentApprovals\Redactor::encode( json_decode( $input, true ), 'input' ), true );
 
-		echo '<p class="description">' . esc_html__( 'Untick a field of what the agent sent to leave it out. The call then runs with the fields that stay ticked, and the request records what was left out.', 'axle-agent-approvals' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Untick a field of what the agent sent to leave it out. The call then runs with the fields that stay ticked. Without a field that sets a limit or a filter it can change more than you expect. The request records what was left out.', 'axle-agent-approvals' ) . '</p>';
 		printf( '<div class="axle-agent-approvals-diff" role="group" aria-label="%s">', esc_attr__( 'Fields the agent sent', 'axle-agent-approvals' ) );
 		foreach ( $fields as $key => $label ) {
 			$value = $sent[ $key ] ?? '';
