@@ -24,8 +24,11 @@ defined( 'ABSPATH' ) || exit;
  *   rehearsal permanent.
  * - Calls that change plugin, theme or media files are not rehearsed at all.
  * - Web requests made with the WordPress HTTP API and emails sent with wp_mail()
- *   are blocked. Files written, other databases, and code that talks to the
- *   network on its own are not seen and not stopped. The report says so.
+ *   are blocked. So are file changes that go through WordPress: WP_Filesystem,
+ *   uploads, the image editor and wp_delete_file(). They are listed in the report.
+ * - A file written or deleted with plain PHP cannot be caught from WordPress, so
+ *   it really happens. Other databases and code that talks to the network on its
+ *   own are not seen and not stopped either. The screen and the report say so.
  * - The object cache is flushed afterwards, so it holds nothing from the rehearsal.
  */
 final class Rehearsal {
@@ -55,9 +58,16 @@ final class Rehearsal {
 	private Approvals $approvals;
 
 	/**
+	 * The WordPress filesystem object from before the rehearsal.
+	 *
+	 * @var mixed
+	 */
+	private $filesystem = null;
+
+	/**
 	 * What the current rehearsal has seen.
 	 *
-	 * @var array{tables: array, options: string[], posts: int[], http: string[], mail: int, ddl: int, transaction: int}
+	 * @var array{tables: array, options: string[], posts: int[], http: string[], mail: int, files: array, ddl: int, transaction: int}
 	 */
 	private array $seen = array(
 		'tables'      => array(),
@@ -65,6 +75,7 @@ final class Rehearsal {
 		'posts'       => array(),
 		'http'        => array(),
 		'mail'        => 0,
+		'files'       => array(),
 		'ddl'         => 0,
 		'transaction' => 0,
 	);
@@ -207,6 +218,7 @@ final class Rehearsal {
 			'posts'       => array(),
 			'http'        => array(),
 			'mail'        => 0,
+			'files'       => array(),
 			'ddl'         => 0,
 			'transaction' => 0,
 		);
@@ -240,7 +252,7 @@ final class Rehearsal {
 		 * Fires after a held request was rehearsed and rolled back.
 		 *
 		 * @param array $request The request row.
-		 * @param array $report  What the call did: status, tables, options, posts, http, mail, neutralised and notes.
+		 * @param array $report  What the call did: status, tables, options, posts, http, mail, files, neutralised and notes.
 		 */
 		do_action( 'axle_agent_approvals_request_rehearsed', $request, $report );
 
@@ -273,14 +285,131 @@ final class Rehearsal {
 		$toggle( 'query', array( $this, 'watch_query' ), 1 );
 		$toggle( 'pre_http_request', array( $this, 'block_http' ), 1, 3 );
 		$toggle( 'pre_wp_mail', array( $this, 'block_mail' ), 1 );
-		// Deleting a post's files cannot be rolled back: leave them on disk.
-		$toggle( 'wp_delete_file', '__return_empty_string', 1 );
+		// A file change cannot be rolled back: refuse the ones WordPress lets us see.
+		$toggle( 'wp_delete_file', array( $this, 'block_delete' ), PHP_INT_MAX );
+		$toggle( 'wp_upload_bits', array( $this, 'block_upload_bits' ), PHP_INT_MAX );
+		$toggle( 'wp_handle_upload_prefilter', array( $this, 'block_upload' ), PHP_INT_MAX );
+		$toggle( 'wp_handle_sideload_prefilter', array( $this, 'block_upload' ), PHP_INT_MAX );
+		$toggle( 'wp_image_editors', array( $this, 'block_image_editors' ), PHP_INT_MAX );
+		$toggle( 'flush_rewrite_rules_hard', '__return_false', PHP_INT_MAX );
+		$toggle( 'filesystem_method', array( $this, 'filesystem_method' ), PHP_INT_MAX );
+		// Without this, code that asks for credentials first would print an FTP form and give up.
+		$toggle( 'request_filesystem_credentials', '__return_true', PHP_INT_MAX );
+		$this->swap_filesystem( $on );
 		$action( 'added_option', array( $this, 'saw_option' ) );
 		$action( 'updated_option', array( $this, 'saw_option' ) );
 		$action( 'deleted_option', array( $this, 'saw_option' ) );
 		$action( 'wp_insert_post', array( $this, 'saw_post' ) );
 		$action( 'before_delete_post', array( $this, 'saw_post' ) );
 		$action( 'wp_trash_post', array( $this, 'saw_post' ) );
+	}
+
+	/**
+	 * Puts the recording filesystem in place of the real one, or back.
+	 *
+	 * @param bool $on On or off.
+	 */
+	private function swap_filesystem( bool $on ): void {
+		global $wp_filesystem;
+
+		if ( ! $on ) {
+			// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Puts back what was there before the rehearsal.
+			$wp_filesystem                 = $this->filesystem;
+			RehearsalFilesystem::$recorder = null;
+			return;
+		}
+
+		if ( ! class_exists( '\WP_Filesystem_Direct', false ) ) {
+			require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
+			require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-direct.php';
+		}
+		$name = 'WP_Filesystem_' . RehearsalFilesystem::METHOD;
+		if ( ! class_exists( $name, false ) ) {
+			class_alias( RehearsalFilesystem::class, $name );
+		}
+		RehearsalFilesystem::$recorder = array( $this, 'saw_file' );
+		$this->filesystem              = $wp_filesystem;
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Code that already set up the filesystem must get the recording one.
+		$wp_filesystem = new RehearsalFilesystem( null );
+	}
+
+	/**
+	 * Makes WP_Filesystem() build the recording filesystem.
+	 *
+	 * @return string
+	 */
+	public function filesystem_method(): string {
+		return RehearsalFilesystem::METHOD;
+	}
+
+	/**
+	 * Notes a file change that was refused.
+	 *
+	 * @param string $action write, move, delete, folder, permissions, upload or image.
+	 * @param string $path   File or folder. Empty when there is none to name.
+	 */
+	public function saw_file( string $action, string $path = '' ): void {
+		if ( '' !== $path && defined( 'ABSPATH' ) && 0 === strpos( $path, ABSPATH ) ) {
+			$path = substr( $path, strlen( ABSPATH ) );
+		}
+		$entry = array(
+			'action' => $action,
+			'path'   => $path,
+		);
+		if ( count( $this->seen['files'] ) < 100 && ! in_array( $entry, $this->seen['files'], true ) ) {
+			$this->seen['files'][] = $entry;
+		}
+	}
+
+	/**
+	 * Keeps a file that wp_delete_file() was about to remove.
+	 *
+	 * @param mixed $file Path.
+	 * @return string Empty, so core deletes nothing.
+	 */
+	public function block_delete( $file ): string {
+		if ( is_string( $file ) && '' !== $file ) {
+			$this->saw_file( 'delete', $file );
+		}
+
+		return '';
+	}
+
+	/**
+	 * Stops wp_upload_bits().
+	 *
+	 * @param mixed $upload Name, bits and time.
+	 * @return string The error core returns to the caller.
+	 */
+	public function block_upload_bits( $upload ): string {
+		$this->saw_file( 'upload', is_array( $upload ) ? (string) ( $upload['name'] ?? '' ) : '' );
+
+		return __( 'Files are not written while a call is rehearsed.', 'axle-agent-approvals' );
+	}
+
+	/**
+	 * Stops an upload or a sideload.
+	 *
+	 * @param array $file The $_FILES entry.
+	 * @return array The entry with an error, which core returns to the caller.
+	 */
+	public function block_upload( $file ) {
+		$file = (array) $file;
+		$this->saw_file( 'upload', (string) ( $file['name'] ?? '' ) );
+		$file['error'] = __( 'Files are not written while a call is rehearsed.', 'axle-agent-approvals' );
+
+		return $file;
+	}
+
+	/**
+	 * Takes the image editors away, so no image is resized or saved.
+	 *
+	 * @return array
+	 */
+	public function block_image_editors(): array {
+		$this->saw_file( 'image' );
+
+		return array();
 	}
 
 	/**
@@ -379,6 +508,15 @@ final class Rehearsal {
 	}
 
 	/**
+	 * What a rehearsal cannot stop, in one sentence or three.
+	 *
+	 * @return string
+	 */
+	public static function limits_note(): string {
+		return __( 'Only file changes made through WordPress are blocked and listed. A file the call writes or deletes with plain PHP cannot be caught: that change really happens and is not listed. Other databases and network calls that do not use WordPress are not stopped either.', 'axle-agent-approvals' );
+	}
+
+	/**
 	 * Builds the report.
 	 *
 	 * @param array $request     The request.
@@ -396,7 +534,7 @@ final class Rehearsal {
 		if ( $this->seen['transaction'] ) {
 			$notes[] = __( 'The call managed its own database transaction. That was skipped so the rehearsal could be rolled back.', 'axle-agent-approvals' );
 		}
-		$notes[] = __( 'Files written, other databases and network calls that do not use WordPress are not seen and not stopped.', 'axle-agent-approvals' );
+		$notes[] = self::limits_note();
 
 		$tables = $this->seen['tables'];
 		ksort( $tables );
@@ -412,6 +550,7 @@ final class Rehearsal {
 			'posts'       => $this->seen['posts'],
 			'http'        => $this->seen['http'],
 			'mail'        => $this->seen['mail'],
+			'files'       => $this->seen['files'],
 			'neutralised' => array(
 				'ddl'         => $this->seen['ddl'],
 				'transaction' => $this->seen['transaction'],

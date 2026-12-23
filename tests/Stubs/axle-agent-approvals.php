@@ -31,6 +31,48 @@ if ( ! class_exists( 'WP_Filter_Sentinel' ) ) {
 	final class WP_Filter_Sentinel {}
 }
 
+if ( ! class_exists( 'WP_Filesystem_Direct' ) ) {
+	/**
+	 * The signatures of core's direct filesystem, which the rehearsal one extends.
+	 */
+	class WP_Filesystem_Direct {
+		public function __construct( $arg ) {}
+		public function exists( $path ) {
+			return file_exists( $path );
+		}
+		public function put_contents( $file, $contents, $mode = false ) {
+			return false !== file_put_contents( $file, $contents );
+		}
+		public function copy( $source, $destination, $overwrite = false, $mode = false ) {
+			return copy( $source, $destination );
+		}
+		public function move( $source, $destination, $overwrite = false ) {
+			return rename( $source, $destination );
+		}
+		public function delete( $file, $recursive = false, $type = false ) {
+			return unlink( $file );
+		}
+		public function mkdir( $path, $chmod = false, $chown = false, $chgrp = false ) {
+			return mkdir( $path );
+		}
+		public function rmdir( $path, $recursive = false ) {
+			return rmdir( $path );
+		}
+		public function touch( $file, $time = 0, $atime = 0 ) {
+			return touch( $file );
+		}
+		public function chmod( $file, $mode = false, $recursive = false ) {
+			return true;
+		}
+		public function chown( $file, $owner, $recursive = false ) {
+			return true;
+		}
+		public function chgrp( $file, $group, $recursive = false ) {
+			return true;
+		}
+	}
+}
+
 /**
  * A stand-in for $wpdb: records writes, and answers reads from queues the test fills.
  */

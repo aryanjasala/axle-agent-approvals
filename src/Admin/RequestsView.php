@@ -450,10 +450,11 @@ final class RequestsView {
 			);
 			wp_nonce_field( 'axle_agent_approvals_rehearse_' . $id );
 			printf(
-				'<p class="description">%1$s</p><p><button type="submit" class="button axle-agent-approvals-rehearse-button" data-axle-agent-approvals-confirm="%2$s" data-axle-agent-approvals-action="rehearse">%3$s</button></p></form>',
-				esc_html__( 'Not sure what it really does? Run it as a rehearsal: its database changes are rolled back, web requests and emails are blocked, and you see what it did.', 'axle-agent-approvals' ),
-				esc_attr__( 'This runs the call now, as the user the agent signed in as, and rolls its database changes back. Files it writes and anything that leaves WordPress without using its HTTP API are not stopped.', 'axle-agent-approvals' ),
-				esc_html__( 'Run in rehearsal', 'axle-agent-approvals' )
+				'<p class="description">%1$s %4$s</p><p><button type="submit" class="button axle-agent-approvals-rehearse-button" data-axle-agent-approvals-confirm="%2$s" data-axle-agent-approvals-action="rehearse">%3$s</button></p></form>',
+				esc_html__( 'Not sure what it really does? Run it as a rehearsal: its database changes are rolled back, web requests, emails and file changes made through WordPress are blocked, and you see what it did.', 'axle-agent-approvals' ),
+				esc_attr__( 'This runs the call now, as the user the agent signed in as, and rolls its database changes back. A file it writes or deletes with plain PHP really changes, and anything that leaves WordPress without using its HTTP API is not stopped.', 'axle-agent-approvals' ),
+				esc_html__( 'Run in rehearsal', 'axle-agent-approvals' ),
+				esc_html( Rehearsal::limits_note() )
 			);
 		} else {
 			echo '<p class="description axle-agent-approvals-rehearse-off">' . esc_html( $can['reason'] ) . '</p>';
@@ -500,6 +501,22 @@ final class RequestsView {
 			if ( $items ) {
 				printf( '<dt>%1$s</dt><dd>%2$s</dd>', esc_html( (string) $label ), esc_html( implode( ', ', $items ) ) );
 			}
+		}
+		if ( ! empty( $report['files'] ) ) {
+			$labels = array(
+				'write'       => __( 'write', 'axle-agent-approvals' ),
+				'move'        => __( 'move', 'axle-agent-approvals' ),
+				'delete'      => __( 'delete', 'axle-agent-approvals' ),
+				'folder'      => __( 'create folder', 'axle-agent-approvals' ),
+				'permissions' => __( 'change permissions', 'axle-agent-approvals' ),
+				'upload'      => __( 'upload', 'axle-agent-approvals' ),
+				'image'       => __( 'use the image editor', 'axle-agent-approvals' ),
+			);
+			$files  = array();
+			foreach ( $report['files'] as $file ) {
+				$files[] = trim( ( $labels[ $file['action'] ] ?? $file['action'] ) . ' ' . $file['path'] );
+			}
+			printf( '<dt>%1$s</dt><dd>%2$s</dd>', esc_html__( 'File changes blocked', 'axle-agent-approvals' ), esc_html( implode( ', ', $files ) ) );
 		}
 		if ( $report['mail'] ) {
 			printf( '<dt>%1$s</dt><dd>%2$d</dd>', esc_html__( 'Emails blocked', 'axle-agent-approvals' ), (int) $report['mail'] );
