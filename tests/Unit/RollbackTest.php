@@ -255,6 +255,7 @@ final class RollbackTest extends AgentTestCase {
 				'failed'   => 0,
 				'skipped'  => 2,
 				'denied'   => 0,
+				'edited'   => 0,
 			),
 			$plan
 		);

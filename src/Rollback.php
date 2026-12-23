@@ -47,6 +47,7 @@ final class Rollback {
 		$posts = array();
 		$other = array();
 		$ids   = array();
+		$last  = array();
 
 		foreach ( $rows as $row ) {
 			if ( ! empty( $row['rolled_back'] ) || 'readonly' === $row['kind'] || ! in_array( $row['decision'], array( 'allowed', 'executed' ), true ) ) {
@@ -91,12 +92,20 @@ final class Rollback {
 					// The earliest change in the session holds the state to go back to.
 					$posts[ $post_id ] = $change;
 				}
+				// The latest call that touched the post tells whether a person saved it after the agent.
+				$last[ $post_id ] = $row;
 			}
 		}
 
 		$items = array();
 		foreach ( $posts as $post_id => $change ) {
-			$items[] = $this->item( (int) $post_id, $change );
+			$item = $this->item( (int) $post_id, $change );
+			$post = $item['possible'] ? get_post( (int) $post_id ) : null;
+			if ( $post && isset( $last[ $post_id ] ) && self::edited_since( $post, $last[ $post_id ] ) ) {
+				$item['edited'] = true;
+				$item['note']  .= ' ' . __( 'Somebody saved this post after the agent did, so it is left alone unless you tick it. Ticking it keeps their version as a revision.', 'axle-agent-approvals' );
+			}
+			$items[] = $item;
 		}
 
 		return array(
@@ -124,6 +133,7 @@ final class Rollback {
 			'fields'      => isset( $change['fields'] ) && is_array( $change['fields'] ) ? $change['fields'] : null,
 			'possible'    => true,
 			'denied'      => false,
+			'edited'      => false,
 			'note'        => '',
 		);
 
@@ -162,17 +172,20 @@ final class Rollback {
 	/**
 	 * Carries out a plan.
 	 *
-	 * @param array  $plan  From plan().
-	 * @param string $scope What is rolled back, for the action: a session key or an identity.
-	 * @return array{restored: int, trashed: int, failed: int, skipped: int, denied: int}
+	 * @param array  $plan    From plan().
+	 * @param string $scope   What is rolled back, for the action: a session key or an identity.
+	 * @param int[]  $also    IDs of posts a person saved after the agent that the person chose to roll back anyway.
+	 * @return array{restored: int, trashed: int, failed: int, skipped: int, denied: int, edited: int}
 	 */
-	public function run( array $plan, string $scope ): array {
+	public function run( array $plan, string $scope, array $also = array() ): array {
+		$also   = array_map( 'intval', $also );
 		$result = array(
 			'restored' => 0,
 			'trashed'  => 0,
 			'failed'   => 0,
 			'skipped'  => count( $plan['other'] ),
 			'denied'   => 0,
+			'edited'   => 0,
 		);
 
 		foreach ( $plan['posts'] as $item ) {
@@ -187,6 +200,18 @@ final class Rollback {
 				continue;
 			}
 
+			// A person saved it after the agent did: only a ticked post is rolled back.
+			if ( ! empty( $item['edited'] ) && ! in_array( (int) $item['post_id'], $also, true ) ) {
+				++$result['edited'];
+				continue;
+			}
+
+			// What the post is now stays in its revisions, so the rollback can be undone.
+			$current = get_post( (int) $item['post_id'] );
+			if ( 'restore' === $item['action'] && ! empty( $item['edited'] ) && $current && post_type_supports( $current->post_type, 'revisions' ) && wp_revisions_enabled( $current ) ) {
+				wp_save_post_revision( (int) $item['post_id'] );
+			}
+
 			if ( 'trash' === $item['action'] ) {
 				$done = (bool) wp_trash_post( (int) $item['post_id'] );
 				++$result[ $done ? 'trashed' : 'failed' ];
@@ -196,8 +221,8 @@ final class Rollback {
 			++$result[ $this->restore( $item ) ? 'restored' : 'failed' ];
 		}
 
-		// A session with posts the person may not touch is not done: leave it open for someone who may.
-		if ( ! $result['denied'] ) {
+		// A session with posts the person may not touch, or that they left alone, is not done: leave it open.
+		if ( ! $result['denied'] && ! $result['edited'] ) {
 			$this->log->mark_rolled_back( $plan['rows'] );
 		}
 
@@ -205,7 +230,7 @@ final class Rollback {
 		 * Fires after an agent session was rolled back.
 		 *
 		 * @param string $scope  The session key, or the identity for WP-CLI rollbacks by time.
-		 * @param array  $result restored, trashed, failed, skipped and denied counts.
+		 * @param array  $result restored, trashed, failed, skipped, denied and edited (left alone because a person saved them since) counts.
 		 * @param array  $plan   What was planned: posts, other and rows.
 		 */
 		do_action( 'axle_agent_approvals_session_rolled_back', $scope, $result, $plan );
@@ -293,7 +318,8 @@ final class Rollback {
 		 * @param int $seconds Default 5.
 		 */
 		$slack    = max( 0, (int) apply_filters( 'axle_agent_approvals_edited_since_slack', 5 ) );
-		$modified = (int) strtotime( (string) $post->post_modified_gmt . ' UTC' );
+		$stamp    = (string) ( get_object_vars( $post )['post_modified_gmt'] ?? '' );
+		$modified = '' === $stamp ? 0 : (int) strtotime( $stamp . ' UTC' );
 		$logged   = (int) strtotime( (string) $row['created'] . ' UTC' );
 
 		return $modified > $logged + $slack;
