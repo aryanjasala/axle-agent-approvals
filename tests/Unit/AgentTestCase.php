@@ -234,7 +234,12 @@ abstract class AgentTestCase extends TestCase {
 				'admin_url'                => static function ( $path = '' ) {
 					return 'https://example.com/wp-admin/' . $path;
 				},
-				'add_query_arg'            => static function ( $args, $url = '' ) {
+				'add_query_arg'            => static function ( $args, $url = '', $third = '' ) {
+					// Core takes ( array, url ) and ( key, value, url ).
+					if ( ! is_array( $args ) ) {
+						$args = array( $args => $url );
+						$url  = $third;
+					}
 					return $url . ( false === strpos( $url, '?' ) ? '?' : '&' ) . http_build_query( $args );
 				},
 				'human_time_diff'          => '1 day',

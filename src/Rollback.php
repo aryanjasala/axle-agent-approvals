@@ -738,10 +738,33 @@ final class Rollback {
 	/**
 	 * Restores one post.
 	 *
+	 * With nobody signed in, as under WP-CLI without --user, WordPress filters
+	 * what it saves. That would strip embeds and scripts out of the saved version
+	 * being put back, so the filter is off while it is written.
+	 *
 	 * @param array $item Plan item.
 	 * @return bool
 	 */
 	private function restore( array $item ): bool {
+		if ( get_current_user_id() || false === has_filter( 'content_save_pre', 'wp_filter_post_kses' ) ) {
+			return $this->write_post( $item );
+		}
+
+		kses_remove_filters();
+		try {
+			return $this->write_post( $item );
+		} finally {
+			kses_init_filters();
+		}
+	}
+
+	/**
+	 * Writes the saved version and status to one post.
+	 *
+	 * @param array $item Plan item.
+	 * @return bool
+	 */
+	private function write_post( array $item ): bool {
 		$post_id = (int) $item['post_id'];
 		$post    = get_post( $post_id );
 		if ( ! $post ) {

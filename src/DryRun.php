@@ -159,15 +159,17 @@ final class DryRun {
 	public function rest( string $method, string $route, array $input ): ?array {
 		$params = array_merge( (array) ( $input['query'] ?? array() ), (array) ( $input['body'] ?? array() ) );
 
-		if ( '/wp/v2/settings' === $route ) {
+		if ( 0 === strcasecmp( '/wp/v2/settings', $route ) ) {
 			return $this->settings( $params );
 		}
 
-		if ( preg_match( '#^/wp/v2/users/(\d+|me)$#', $route, $m ) ) {
-			return $this->user( $method, 'me' === $m[1] ? get_current_user_id() : (int) $m[1], $params );
+		if ( preg_match( '#^/wp/v2/users/(\d+|me)$#i', $route, $m ) ) {
+			$user_id = ctype_digit( $m[1] ) ? (int) $m[1] : get_current_user_id();
+
+			return $this->user( $method, $user_id, $params );
 		}
 
-		if ( '/wp/v2/plugins' === $route && 'POST' === $method ) {
+		if ( 0 === strcasecmp( '/wp/v2/plugins', $route ) && 'POST' === $method ) {
 			$slug = sanitize_key( (string) ( $params['slug'] ?? '' ) );
 
 			return array(
@@ -180,20 +182,20 @@ final class DryRun {
 			);
 		}
 
-		if ( preg_match( '#^/wp/v2/plugins/(.+)$#', $route, $m ) ) {
+		if ( preg_match( '#^/wp/v2/plugins/(.+)$#i', $route, $m ) ) {
 			return $this->plugin( $method, $m[1], $params );
 		}
 
 		foreach ( get_post_types( array( 'show_in_rest' => true ), 'objects' ) as $type ) {
 			$base = self::rest_path( $type );
-			if ( preg_match( '#^' . preg_quote( $base, '#' ) . '(?:/(\d+))?$#', $route, $m ) ) {
+			if ( preg_match( '#^' . preg_quote( $base, '#' ) . '(?:/(\d+))?$#i', $route, $m ) ) {
 				return $this->post( $method, $type, isset( $m[1] ) ? (int) $m[1] : 0, $params );
 			}
 		}
 
 		foreach ( get_taxonomies( array( 'show_in_rest' => true ), 'objects' ) as $taxonomy ) {
 			$base = self::rest_path( $taxonomy );
-			if ( preg_match( '#^' . preg_quote( $base, '#' ) . '(?:/(\d+))?$#', $route, $m ) ) {
+			if ( preg_match( '#^' . preg_quote( $base, '#' ) . '(?:/(\d+))?$#i', $route, $m ) ) {
 				return $this->term( $method, $taxonomy, isset( $m[1] ) ? (int) $m[1] : 0, $params );
 			}
 		}
@@ -420,7 +422,9 @@ final class DryRun {
 			'type'  => 'user',
 			'id'    => $user_id,
 			'label' => $user->user_login,
-			'url'   => (string) get_edit_user_link( $user_id ),
+			// Not get_edit_user_link(): the preview is built as the agent, so for its own account that
+			// link is profile.php, which would take the approver to their own profile.
+			'url'   => add_query_arg( 'user_id', $user_id, admin_url( 'user-edit.php' ) ),
 		);
 
 		if ( 'DELETE' === $method ) {
