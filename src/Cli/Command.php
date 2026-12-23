@@ -1059,6 +1059,9 @@ final class Command {
 	 * [--reminder-hours=<n>]
 	 * : Hours before a request expires that approvers are reminded. 0 turns reminders off.
 	 *
+	 * [--allow-xmlrpc=<on|off>]
+	 * : Let application passwords without rules of their own sign in over XML-RPC, where calls are not held, logged or paused. Off by default.
+	 *
 	 * [--readonly=<action>]
 	 * : What happens to read-only calls no rule matches: allow, deny or require_approval.
 	 *
@@ -1092,9 +1095,9 @@ final class Command {
 		if ( isset( $assoc_args['retention-days'] ) ) {
 			$changes['retention_days'] = (int) $assoc_args['retention-days'];
 		}
-		foreach ( array( 'email', 'notice' ) as $flag ) {
+		foreach ( array( 'email', 'notice', 'allow-xmlrpc' ) as $flag ) {
 			if ( isset( $assoc_args[ $flag ] ) ) {
-				$changes[ $flag ] = in_array( strtolower( (string) $assoc_args[ $flag ] ), array( 'on', '1', 'yes', 'true' ), true );
+				$changes[ str_replace( '-', '_', $flag ) ] = in_array( strtolower( (string) $assoc_args[ $flag ] ), array( 'on', '1', 'yes', 'true' ), true );
 			}
 		}
 		if ( isset( $assoc_args['webhook-url'] ) ) {
@@ -1134,6 +1137,7 @@ final class Command {
 			'webhook'        => '' === $settings['webhook_url'] ? 'off' : $settings['webhook_format'],
 			'batch_minutes'  => $settings['batch_minutes'],
 			'reminder_hours' => $settings['reminder_hours'],
+			'allow_xmlrpc'   => $settings['allow_xmlrpc'] ? 'on' : 'off',
 			'readonly'       => $settings['defaults']['readonly'],
 			'write'          => $settings['defaults']['write'],
 			'destructive'    => $settings['defaults']['destructive'],
