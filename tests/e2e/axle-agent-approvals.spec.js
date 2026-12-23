@@ -285,10 +285,12 @@ test.describe( 'Axle Agent Approvals', () => {
 		expect( held.status ).toBe( 202 );
 		const requestId = held.body.data.request_id;
 
-		// The plugin registers no abilities and no REST routes an agent could call.
+		// The one ability only reads, and there are no REST routes an agent could decide through.
 		const abilities = await bot.call( 'GET', '/wp-abilities/v1/abilities?per_page=100' );
 		expect( abilities.status ).toBe( 200 );
-		expect( abilities.body.map( ( a ) => a.name ).filter( ( name ) => name.startsWith( 'axle-agent-approvals/' ) ) ).toEqual( [] );
+		expect( abilities.body.map( ( a ) => a.name ).filter( ( name ) => name.startsWith( 'axle-agent-approvals/' ) ) ).toEqual( [ 'axle-agent-approvals/get-decision' ] );
+		const decision = await bot.ability( 'axle-agent-approvals/get-decision', { request_id: requestId }, 'GET' );
+		expect( decision.body ).toMatchObject( { request_id: requestId, status: 'pending', left_out: [] } );
 		expect( ( await bot.call( 'POST', '/wp-abilities/v1/abilities/axle-agent-approvals/decide-request/run', { input: { id: requestId, decision: 'approve' } } ) ).status ).toBe( 404 );
 		expect( ( await bot.call( 'GET', '/' ) ).body.namespaces ).not.toContain( 'axle-agent-approvals/v1' );
 
