@@ -54,7 +54,7 @@ It governs agents: it only holds, refuses and records what they do. It adds no a
 **Audit log and rollback:**
 
 * Every agent call: who, what, the input (with passwords, tokens and keys removed), the outcome and how long it took. Calls another plugin refused, such as Axle Read-Only Mode during a freeze, are in the log too.
-* Calls are grouped into sessions. **Roll back session** restores each post the agent edited to the revision saved before its first change and moves posts it created to the trash, after showing you the plan. Other changes are listed as not reversible here.
+* Calls are grouped into sessions. **Roll back session** restores each post the agent edited to the revision saved before its first change and moves posts it created to the trash, after showing you the plan. It also puts back the settings, custom fields and term lists the agent changed, listing each old value first, and **Put the agent's version back** undoes that step. Other changes are listed as not reversible here.
 
 **Agent changes, in the editor:**
 
@@ -116,6 +116,7 @@ The log and the queue hold user IDs, IP addresses and what agents sent. Inputs a
 * `wp axle-agent-approvals log [--identity=<agent>] [--status=<status>]` lists agent calls.
 * `wp axle-agent-approvals pause` and `resume` stop and restart agent writes.
 * `wp axle-agent-approvals rollback <agent> [--since=<when>] [--dry-run]` rolls back what an agent changed.
+* `wp axle-agent-approvals rollback-undo <session>` puts the agent's version of rolled back settings, custom fields and term lists back.
 * `wp axle-agent-approvals post-changes <post_id>` shows the latest agent change to a post, and `undo-change <post_id> [--force]` undoes it for that post only.
 * `wp axle-agent-approvals simulate --policy=<file> --days=<n>` tries a draft policy on past calls. `evidence <session>` prints signed session evidence to standard output (redirect it to save it), and `verify-evidence <file>` checks it.
 * `wp axle-agent-approvals rules`, `add-rule`, `delete-rule`, `settings`, `sessions` and `cleanup` cover the rest.
@@ -136,7 +137,7 @@ No. It runs as the user the agent signed in as, so that user's permissions still
 
 = What can a session rollback undo? =
 
-Posts, pages and other post types: edits go back to the revision saved just before the agent's first change in the session, with the old status, and posts the agent created go to the trash. A post a person saved after the agent did is flagged and left alone unless you tick it. Options, terms, users and anything deleted permanently are listed as not reversible here. With Activity Log with Undo active, the screen links to it for those.
+Posts, pages and other post types: edits go back to the revision saved just before the agent's first change in the session, with the old status, and posts the agent created go to the trash. A post a person saved after the agent did is flagged and left alone unless you tick it. Settings, custom fields and term lists the agent changed are put back too, and the plan lists each old value first. Users, menus, plugins and anything deleted permanently are listed as not reversible here. With Activity Log with Undo active, the screen links to it for those.
 
 = What counts as an agent call? =
 

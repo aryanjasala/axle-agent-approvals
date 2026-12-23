@@ -14,10 +14,13 @@ defined( 'ABSPATH' ) || exit;
  * to the revision saved just before its first change in the session, with its
  * old status, and each post it created goes to the trash.
  *
- * Everything else the session wrote (options, terms, users, posts deleted for
- * good) is listed as not reversible here.
+ * Settings, custom fields and term lists it changed go back to what they held
+ * before, and a second step puts the agent's version back. Everything else
+ * (users, files, posts deleted for good) is listed as not reversible here.
  */
 final class Rollback {
+
+	public const REDO_OPTION = 'axle_agent_approvals_redo';
 
 	/**
 	 * The audit log.
@@ -39,15 +42,19 @@ final class Rollback {
 	 * What rolling back these rows would do.
 	 *
 	 * @param array[] $rows Log rows, oldest first.
-	 * @return array{posts: array[], other: array[], rows: int[]} posts: post_id, title,
+	 * @return array{posts: array[], data: array[], other: array[], rows: int[]} posts: post_id, title,
 	 *               action (restore or trash), revision_id, status, fields, possible, note.
+	 *               data: settings, custom fields and term lists to put back: id, type, label, possible, edited, note.
 	 *               other: target, method, created, note. rows: log row IDs covered.
 	 */
 	public function plan( array $rows ): array {
 		$posts = array();
+		$meta  = array();
 		$other = array();
 		$ids   = array();
 		$last  = array();
+		$first = array();
+		$final = array();
 
 		foreach ( $rows as $row ) {
 			if ( ! empty( $row['rolled_back'] ) || 'readonly' === $row['kind'] || ! in_array( $row['decision'], array( 'allowed', 'executed' ), true ) ) {
@@ -74,6 +81,17 @@ final class Rollback {
 			}
 
 			foreach ( $changes as $change ) {
+				// A setting, custom field or term list: the earliest record holds what to go back to, the latest what the agent left.
+				if ( in_array( $change['action'] ?? '', self::DATA_ACTIONS, true ) && ! empty( $change['ref'] ) ) {
+					$ref = (string) $change['ref'];
+					if ( ! isset( $first[ $ref ] ) ) {
+						$first[ $ref ] = $change;
+						$meta[ $ref ]  = $row;
+					}
+					$final[ $ref ] = $change;
+					continue;
+				}
+
 				$post_id = (int) ( $change['post_id'] ?? 0 );
 				if ( ! $post_id ) {
 					continue;
@@ -97,6 +115,20 @@ final class Rollback {
 			}
 		}
 
+		$data = array();
+		foreach ( $first as $ref => $change ) {
+			if ( ! empty( $change['skipped'] ) ) {
+				$other[] = array(
+					'target'  => (string) self::describe( $change ),
+					'method'  => '',
+					'created' => (string) $meta[ $ref ]['created'],
+					'note'    => self::skipped_note( $change ),
+				);
+				continue;
+			}
+			$data[] = $this->data_item( $change, $final[ $ref ] );
+		}
+
 		$items = array();
 		foreach ( $posts as $post_id => $change ) {
 			$item = $this->item( (int) $post_id, $change );
@@ -110,9 +142,191 @@ final class Rollback {
 
 		return array(
 			'posts' => $items,
+			'data'  => $data,
 			'other' => $other,
 			'rows'  => $ids,
 		);
+	}
+
+	/**
+	 * Actions of changes to settings, custom fields and term lists.
+	 */
+	public const DATA_ACTIONS = array( 'option', 'meta', 'terms' );
+
+	/**
+	 * A short name for a recorded value that could not be kept.
+	 *
+	 * @param array $change The record.
+	 * @return string
+	 */
+	private static function describe( array $change ): string {
+		if ( 'option' === $change['action'] ) {
+			return 'option ' . (string) ( $change['name'] ?? '' );
+		}
+
+		return 'custom field ' . (string) ( $change['key'] ?? '' ) . ' of post ' . (int) ( $change['object_id'] ?? 0 );
+	}
+
+	/**
+	 * Why a value was not kept, in words.
+	 *
+	 * @param array $change The record.
+	 * @return string
+	 */
+	private static function skipped_note( array $change ): string {
+		switch ( $change['skipped'] ) {
+			case 'secret':
+				return __( 'Not reversible here: it looks like it holds a secret, so its old value was not kept.', 'axle-agent-approvals' );
+			case 'large':
+				return __( 'Not reversible here: its old value was too large to keep.', 'axle-agent-approvals' );
+			default:
+				return __( 'Not reversible here: its old value holds an object, which is not kept.', 'axle-agent-approvals' );
+		}
+	}
+
+	/**
+	 * One setting, custom field or term list in the plan.
+	 *
+	 * @param array $first The earliest record in the session: what to go back to.
+	 * @param array $latest The latest record: what the agent left.
+	 * @return array
+	 */
+	private function data_item( array $first, array $latest ): array {
+		$type    = (string) $first['action'];
+		$post_id = (int) ( $first['object_id'] ?? 0 );
+		$item    = array(
+			'id'       => 'd' . substr( md5( (string) $first['ref'] ), 0, 12 ),
+			'type'     => $type,
+			'ref'      => (string) $first['ref'],
+			'entry'    => $first,
+			'label'    => '',
+			'possible' => true,
+			'denied'   => false,
+			'edited'   => false,
+			'note'     => '',
+		);
+
+		if ( 'option' === $type ) {
+			/* translators: %s: option name. */
+			$item['label'] = sprintf( __( 'Setting %s', 'axle-agent-approvals' ), (string) $first['name'] );
+		} else {
+			$post = get_post( $post_id );
+			if ( ! $post ) {
+				$item['possible'] = false;
+				$item['note']     = __( 'The post no longer exists.', 'axle-agent-approvals' );
+				/* translators: %d: post ID. */
+				$item['label'] = sprintf( __( 'Post #%d', 'axle-agent-approvals' ), $post_id );
+
+				return $item;
+			}
+			if ( ! self::may_data( $item ) ) {
+				$item['possible'] = false;
+				$item['denied']   = true;
+				/* translators: %d: post ID. */
+				$item['label'] = sprintf( __( 'Post #%d', 'axle-agent-approvals' ), $post_id );
+				$item['note']  = __( 'You are not allowed to change this post, so it stays as it is.', 'axle-agent-approvals' );
+
+				return $item;
+			}
+			$title         = get_the_title( $post );
+			$item['label'] = 'meta' === $type
+				/* translators: 1: custom field key, 2: post title. */
+				? sprintf( __( 'Custom field %1$s of "%2$s"', 'axle-agent-approvals' ), (string) $first['key'], $title )
+				/* translators: 1: taxonomy name, 2: post title. */
+				: sprintf( __( 'Terms (%1$s) of "%2$s"', 'axle-agent-approvals' ), (string) $first['taxonomy'], $title );
+		}
+
+		if ( 'option' === $type && ! self::may_data( $item ) ) {
+			$item['possible'] = false;
+			$item['denied']   = true;
+			$item['note']     = __( 'You are not allowed to change site settings, so it stays as it is.', 'axle-agent-approvals' );
+
+			return $item;
+		}
+
+		if ( 'terms' === $type && ! taxonomy_exists( (string) $first['taxonomy'] ) ) {
+			$item['possible'] = false;
+			$item['note']     = __( 'The taxonomy no longer exists.', 'axle-agent-approvals' );
+
+			return $item;
+		}
+
+		$existed      = ! empty( $first['existed'] );
+		$item['note'] = $existed
+			? __( 'Puts the value it had before the agent changed it back.', 'axle-agent-approvals' )
+			: __( 'Removes what the agent added.', 'axle-agent-approvals' );
+		if ( 'terms' === $type ) {
+			$item['note'] = __( 'Puts the terms it had before the agent changed them back.', 'axle-agent-approvals' );
+		}
+
+		$after = $latest['after'] ?? null;
+		if ( null !== $after && self::fingerprint_now( $first ) !== $after ) {
+			$item['edited'] = true;
+			$item['note']  .= ' ' . __( 'It was changed again after the agent, so it is left alone unless you tick it.', 'axle-agent-approvals' );
+		}
+
+		return $item;
+	}
+
+	/**
+	 * The fingerprint of what a recorded value holds now.
+	 *
+	 * @param array $entry The record.
+	 * @return string
+	 */
+	private static function fingerprint_now( array $entry ): string {
+		return Changes::fingerprint( self::current_state( $entry ) );
+	}
+
+	/**
+	 * What a recorded value holds now, in the shape the record keeps.
+	 *
+	 * @param array $entry The record.
+	 * @return mixed
+	 */
+	private static function current_state( array $entry ) {
+		switch ( $entry['action'] ) {
+			case 'option':
+				return get_option( (string) $entry['name'], null );
+			case 'meta':
+				return array_values( (array) get_post_meta( (int) $entry['object_id'], (string) $entry['key'], false ) );
+			default:
+				$ids = wp_get_object_terms( (int) $entry['object_id'], (string) $entry['taxonomy'], array( 'fields' => 'tt_ids' ) );
+				$ids = is_array( $ids ) ? array_map( 'intval', $ids ) : array();
+				sort( $ids );
+
+				return $ids;
+		}
+	}
+
+	/**
+	 * Whether the signed-in person may put back a setting, custom field or term
+	 * list. WP-CLI and cron have no signed-in person and are trusted.
+	 *
+	 * @param array $item Plan item.
+	 * @return bool
+	 */
+	private static function may_data( array $item ): bool {
+		if ( ! get_current_user_id() ) {
+			return true;
+		}
+
+		if ( 'option' === $item['type'] ) {
+			return current_user_can( 'manage_options' );
+		}
+
+		$post_id = (int) $item['entry']['object_id'];
+		if ( ! current_user_can( 'edit_post', $post_id ) ) {
+			return false;
+		}
+		if ( 'terms' === $item['type'] ) {
+			$taxonomy = get_taxonomy( (string) $item['entry']['taxonomy'] );
+
+			return $taxonomy && current_user_can( (string) $taxonomy->cap->assign_terms );
+		}
+
+		// A custom field is put back only if this person could edit that key themselves, so a protected key stays out of reach.
+		return current_user_can( 'edit_post_meta', $post_id, (string) $item['entry']['key'] );
 	}
 
 	/**
@@ -174,11 +388,11 @@ final class Rollback {
 	 *
 	 * @param array  $plan    From plan().
 	 * @param string $scope   What is rolled back, for the action: a session key or an identity.
-	 * @param int[]  $also    IDs of posts a person saved after the agent that the person chose to roll back anyway.
-	 * @return array{restored: int, trashed: int, failed: int, skipped: int, denied: int, edited: int}
+	 * @param array  $also    IDs of posts, and IDs of settings and fields, that were changed after the agent and that the person chose to roll back anyway.
+	 * @return array{restored: int, trashed: int, failed: int, skipped: int, denied: int, edited: int, values: int}
 	 */
 	public function run( array $plan, string $scope, array $also = array() ): array {
-		$also   = array_map( 'intval', $also );
+		$also   = array_map( 'strval', $also );
 		$result = array(
 			'restored' => 0,
 			'trashed'  => 0,
@@ -186,6 +400,7 @@ final class Rollback {
 			'skipped'  => count( $plan['other'] ),
 			'denied'   => 0,
 			'edited'   => 0,
+			'values'   => 0,
 		);
 
 		foreach ( $plan['posts'] as $item ) {
@@ -201,7 +416,7 @@ final class Rollback {
 			}
 
 			// A person saved it after the agent did: only a ticked post is rolled back.
-			if ( ! empty( $item['edited'] ) && ! in_array( (int) $item['post_id'], $also, true ) ) {
+			if ( ! empty( $item['edited'] ) && ! in_array( (string) $item['post_id'], $also, true ) ) {
 				++$result['edited'];
 				continue;
 			}
@@ -221,6 +436,34 @@ final class Rollback {
 			++$result[ $this->restore( $item ) ? 'restored' : 'failed' ];
 		}
 
+		$replaced = array();
+		foreach ( (array) ( $plan['data'] ?? array() ) as $item ) {
+			if ( ! empty( $item['denied'] ) || ( $item['possible'] && ! self::may_data( $item ) ) ) {
+				++$result['denied'];
+				continue;
+			}
+			if ( ! $item['possible'] ) {
+				++$result['skipped'];
+				continue;
+			}
+			if ( ! empty( $item['edited'] ) && ! in_array( (string) $item['id'], $also, true ) ) {
+				++$result['edited'];
+				continue;
+			}
+
+			// What it holds now is kept, so a second undo can put the agent's version back.
+			$replaced[] = array(
+				'entry' => $item['entry'],
+				'state' => Changes::pack( self::current_state( $item['entry'] ) ),
+			);
+			if ( self::apply( $item['entry'], self::old_state( $item['entry'] ) ) ) {
+				++$result['values'];
+			} else {
+				++$result['failed'];
+			}
+		}
+		$this->keep_replaced( $scope, $replaced );
+
 		// A session with posts the person may not touch, or that they left alone, is not done: leave it open.
 		if ( ! $result['denied'] && ! $result['edited'] ) {
 			$this->log->mark_rolled_back( $plan['rows'] );
@@ -234,6 +477,157 @@ final class Rollback {
 		 * @param array  $plan   What was planned: posts, other and rows.
 		 */
 		do_action( 'axle_agent_approvals_session_rolled_back', $scope, $result, $plan );
+
+		return $result;
+	}
+
+	/**
+	 * The state a recorded value goes back to.
+	 *
+	 * @param array $entry The record.
+	 * @return mixed
+	 */
+	private static function old_state( array $entry ) {
+		$old = Changes::unpack( (string) ( $entry['old'] ?? '' ) );
+
+		switch ( $entry['action'] ) {
+			case 'option':
+				return empty( $entry['existed'] ) ? null : $old['value'];
+			case 'meta':
+				return is_array( $old['value'] ) ? $old['value'] : array();
+			default:
+				return array_map( 'intval', (array) ( $entry['old'] ?? array() ) );
+		}
+	}
+
+	/**
+	 * Puts a setting, custom field or term list into a state.
+	 *
+	 * @param array $entry The record.
+	 * @param mixed $state The state: from old_state() or current_state().
+	 * @return bool
+	 */
+	private static function apply( array $entry, $state ): bool {
+		switch ( $entry['action'] ) {
+			case 'option':
+				if ( null === $state ) {
+					delete_option( (string) $entry['name'] );
+				} else {
+					update_option( (string) $entry['name'], $state );
+				}
+
+				return true;
+			case 'meta':
+				$post_id = (int) $entry['object_id'];
+				delete_post_meta( $post_id, (string) $entry['key'] );
+				foreach ( (array) $state as $value ) {
+					add_post_meta( $post_id, (string) $entry['key'], wp_slash( $value ) );
+				}
+
+				return true;
+			default:
+				$ids = array();
+				if ( $state ) {
+					$found = get_terms(
+						array(
+							'taxonomy'         => (string) $entry['taxonomy'],
+							'term_taxonomy_id' => array_map( 'intval', (array) $state ),
+							'hide_empty'       => false,
+							'fields'           => 'ids',
+						)
+					);
+					$ids   = is_array( $found ) ? array_map( 'intval', $found ) : array();
+				}
+
+				return ! is_wp_error( wp_set_object_terms( (int) $entry['object_id'], $ids, (string) $entry['taxonomy'], false ) );
+		}
+	}
+
+	/**
+	 * Keeps what a rollback replaced, for the last few rollbacks, so it can be undone.
+	 *
+	 * @param string $scope    Session key or identity.
+	 * @param array  $replaced Entries with the state they held before the rollback.
+	 */
+	private function keep_replaced( string $scope, array $replaced ): void {
+		if ( ! $replaced ) {
+			return;
+		}
+
+		$all = get_option( self::REDO_OPTION, array() );
+		$all = is_array( $all ) ? $all : array();
+		unset( $all[ $scope ] );
+		$all[ $scope ] = array(
+			'time'  => time(),
+			'items' => array_slice( $replaced, 0, 200 ),
+		);
+		$all           = array_slice( $all, -5, null, true );
+		update_option( self::REDO_OPTION, $all, false );
+	}
+
+	/**
+	 * How many settings, custom fields and term lists a rollback of this session
+	 * or identity replaced and can put back.
+	 *
+	 * @param string $scope Session key or identity.
+	 * @return int
+	 */
+	public static function redo_count( string $scope ): int {
+		$all = get_option( self::REDO_OPTION, array() );
+
+		return is_array( $all ) && isset( $all[ $scope ]['items'] ) ? count( (array) $all[ $scope ]['items'] ) : 0;
+	}
+
+	/**
+	 * Undoes a rollback of settings, custom fields and term lists: puts back
+	 * what the agent had left. Posts are not part of this, their previous
+	 * versions stay in the revisions.
+	 *
+	 * @param string $scope Session key or identity.
+	 * @return array{restored: int, failed: int, denied: int}|\WP_Error
+	 */
+	public function redo( string $scope ) {
+		$all = get_option( self::REDO_OPTION, array() );
+		if ( ! is_array( $all ) || empty( $all[ $scope ]['items'] ) ) {
+			return new \WP_Error( 'axle_agent_approvals_nothing_to_redo', __( 'There is nothing to put back for this session.', 'axle-agent-approvals' ), array( 'status' => 404 ) );
+		}
+
+		$result = array(
+			'restored' => 0,
+			'failed'   => 0,
+			'denied'   => 0,
+		);
+		foreach ( (array) $all[ $scope ]['items'] as $kept ) {
+			$entry = (array) $kept['entry'];
+			$item  = array(
+				'type'  => (string) $entry['action'],
+				'entry' => $entry,
+			);
+			if ( ! self::may_data( $item ) ) {
+				++$result['denied'];
+				continue;
+			}
+
+			$state = Changes::unpack( (string) $kept['state'] );
+			if ( $state['ok'] && self::apply( $entry, $state['value'] ) ) {
+				++$result['restored'];
+			} else {
+				++$result['failed'];
+			}
+		}
+
+		if ( ! $result['denied'] ) {
+			unset( $all[ $scope ] );
+			update_option( self::REDO_OPTION, $all, false );
+		}
+
+		/**
+		 * Fires after a rollback of settings, custom fields and term lists was undone.
+		 *
+		 * @param string $scope  The session key, or the identity.
+		 * @param array  $result restored, failed and denied counts.
+		 */
+		do_action( 'axle_agent_approvals_session_rollback_undone', $scope, $result );
 
 		return $result;
 	}

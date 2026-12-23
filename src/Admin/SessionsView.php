@@ -140,7 +140,7 @@ final class SessionsView {
 			) . '</span></p>';
 		}
 
-		if ( ! $plan['posts'] && ! $plan['other'] ) {
+		if ( ! $plan['posts'] && ! $plan['data'] && ! $plan['other'] ) {
 			echo '<p>' . esc_html__( 'Nothing to roll back: this session only read, or was rolled back already.', 'axle-agent-approvals' ) . '</p>';
 		}
 
@@ -170,6 +170,25 @@ final class SessionsView {
 			echo '</tbody></table></div>';
 		}
 
+		if ( $plan['data'] ) {
+			printf( '<div class="axle-scroll" tabindex="0" role="region" aria-label="%s">', esc_attr__( 'Settings, custom fields and terms this session changed', 'axle-agent-approvals' ) );
+			echo '<table class="widefat axle-agent-approvals-plan-data"><thead><tr><th scope="col">' . esc_html__( 'What', 'axle-agent-approvals' ) . '</th><th scope="col">' . esc_html__( 'Rolling back', 'axle-agent-approvals' ) . '</th><th scope="col">' . esc_html__( 'Changed since', 'axle-agent-approvals' ) . '</th></tr></thead><tbody>';
+			foreach ( $plan['data'] as $item ) {
+				printf( '<tr class="%1$s"><td>%2$s</td><td>%3$s</td><td>', esc_attr( $item['possible'] ? 'axle-agent-approvals-plan-ok' : 'axle-agent-approvals-plan-skip' ), esc_html( (string) $item['label'] ), esc_html( (string) $item['note'] ) );
+				if ( ! empty( $item['edited'] ) ) {
+					printf(
+						'<label><input type="checkbox" name="axle_agent_approvals_include[]" value="%1$s" form="axle-agent-approvals-rollback-form"> %2$s</label>',
+						esc_attr( (string) $item['id'] ),
+						esc_html__( 'Roll back anyway', 'axle-agent-approvals' )
+					);
+				} else {
+					echo '<span aria-hidden="true">&ndash;</span><span class="screen-reader-text">' . esc_html__( 'No', 'axle-agent-approvals' ) . '</span>';
+				}
+				echo '</td></tr>';
+			}
+			echo '</tbody></table></div>';
+		}
+
 		if ( $plan['other'] ) {
 			echo '<h4>' . esc_html__( 'Not reversible here', 'axle-agent-approvals' ) . '</h4><ul class="axle-agent-approvals-other">';
 			foreach ( $plan['other'] as $other ) {
@@ -183,7 +202,7 @@ final class SessionsView {
 		}
 
 		$possible = array_filter(
-			$plan['posts'],
+			array_merge( $plan['posts'], $plan['data'] ),
 			static function ( array $item ): bool {
 				return $item['possible'];
 			}
@@ -197,8 +216,29 @@ final class SessionsView {
 			wp_nonce_field( 'axle_agent_approvals_rollback_' . $session );
 			printf(
 				'<p><button type="submit" class="button axle-button--danger axle-agent-approvals-rollback" data-axle-agent-approvals-confirm="%1$s" data-axle-agent-approvals-action="rollback">%2$s</button></p></form>',
-				esc_attr__( 'This restores or trashes the posts listed above. Restored posts go back to how they were before the agent changed them, and trashed posts can be restored from the trash. Rolling back again is not possible.', 'axle-agent-approvals' ),
+				esc_attr__( 'This restores or trashes the posts listed above and puts back the settings, custom fields and term lists. Restored posts go back to how they were before the agent changed them, and trashed posts can be restored from the trash. The replaced settings, custom fields and term lists can be put back from this screen afterwards.', 'axle-agent-approvals' ),
 				esc_html__( 'Roll back session', 'axle-agent-approvals' )
+			);
+		}
+
+		$redo = Rollback::redo_count( $session );
+		if ( $redo ) {
+			printf(
+				'<form method="post" action="%1$s"><input type="hidden" name="action" value="axle_agent_approvals_rollback_undo"><input type="hidden" name="axle_agent_approvals_session" value="%2$s">',
+				esc_url( admin_url( 'admin-post.php' ) ),
+				esc_attr( $session )
+			);
+			wp_nonce_field( 'axle_agent_approvals_rollback_undo_' . $session );
+			printf(
+				'<p class="description">%1$s</p><p><button type="submit" class="button">%2$s</button></p></form>',
+				esc_html(
+					sprintf(
+						/* translators: %d: number of values. */
+						_n( 'The last rollback replaced %d setting, custom field or term list. Put the agent\'s version back if you rolled back by mistake. Posts keep their earlier versions in the revisions.', 'The last rollback replaced %d settings, custom fields and term lists. Put the agent\'s version back if you rolled back by mistake. Posts keep their earlier versions in the revisions.', $redo, 'axle-agent-approvals' ),
+						$redo
+					)
+				),
+				esc_html__( 'Put the agent\'s version back', 'axle-agent-approvals' )
 			);
 		}
 		echo '</div></div><div class="axle-agent-approvals-side">';
