@@ -607,7 +607,7 @@ final class Editor implements Service {
 		return array(
 			'id'      => $id,
 			'status'  => (string) $result['status'],
-			'message' => Requests::status_label( (string) $result['status'] ),
+			'message' => Requests::status_label( (string) $result['status'], $result ),
 		);
 	}
 

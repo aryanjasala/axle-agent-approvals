@@ -190,7 +190,7 @@ final class Privacy implements Service {
 						),
 						array(
 							'name'  => __( 'Status', 'axle-agent-approvals' ),
-							'value' => Requests::status_label( (string) $row['status'] ),
+							'value' => Requests::status_label( (string) $row['status'], $row ),
 						),
 						array(
 							'name'  => __( 'Input', 'axle-agent-approvals' ),

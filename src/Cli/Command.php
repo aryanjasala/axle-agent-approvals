@@ -325,6 +325,11 @@ final class Command {
 			\WP_CLI::error( sprintf( 'Request %d was approved, but the call failed: %s', (int) $result['id'], (string) $result['result'] ) );
 		}
 
+		if ( Requests::APPROVED === $result['status'] ) {
+			\WP_CLI::success( sprintf( 'Request %d: %s', (int) $result['id'], (string) $result['reason'] ) );
+			return;
+		}
+
 		\WP_CLI::success( sprintf( 'Request %d was approved and ran%s.', (int) $result['id'], null !== $only && '' !== (string) $result['reason'] ? ' (' . lcfirst( rtrim( (string) $result['reason'], '.' ) ) . ')' : '' ) );
 	}
 

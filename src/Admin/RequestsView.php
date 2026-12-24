@@ -130,7 +130,7 @@ final class RequestsView {
 
 		foreach ( $found['rows'] as $row ) {
 			$preview = Requests::preview( $row );
-			$status  = Requests::is_overdue( $row ) ? Requests::EXPIRED : (string) $row['status'];
+			$status  = Display::request_status( $row );
 			$summary = Review::can( $row ) ? self::summary( $preview ) : __( 'You are not allowed to open what this call touches.', 'axle-agent-approvals' );
 			printf(
 				'<tr data-request="%1$d"><td data-colname="%8$s"><a class="row-title" href="%2$s">#%1$d</a> %3$s</td><td data-colname="%9$s">%4$s</td><td data-colname="%10$s">%5$s</td><td data-colname="%11$s">%6$s</td><td data-colname="%12$s">%7$s</td></tr>',
@@ -165,7 +165,7 @@ final class RequestsView {
 			return;
 		}
 
-		$status  = Requests::is_overdue( $row ) ? Requests::EXPIRED : (string) $row['status'];
+		$status  = Display::request_status( $row );
 		$preview = Requests::preview( $row );
 		$decider = $row['decided_by'] ? get_userdata( (int) $row['decided_by'] ) : false;
 		$user    = get_userdata( (int) $row['user_id'] );
