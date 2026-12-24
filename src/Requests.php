@@ -73,9 +73,12 @@ final class Requests {
 			return 0;
 		}
 
+		// Read before flush(), which can insert an option row of its own.
+		$id = (int) $wpdb->insert_id;
+
 		self::flush();
 
-		return (int) $wpdb->insert_id;
+		return $id;
 	}
 
 	/**
