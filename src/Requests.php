@@ -238,6 +238,21 @@ final class Requests {
 	}
 
 	/**
+	 * Approved tool calls that wait for their agent to send them again.
+	 *
+	 * @param string $target  Target.
+	 * @param int    $user_id The agent's user.
+	 * @return array[]
+	 */
+	public function waiting_for_agent( string $target, int $user_id ): array {
+		global $wpdb;
+
+		$table = Schema::requests_table();
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The plugin's own table; a used approval must never come from a cache.
+		return (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE status = %s AND source = %s AND target = %s AND user_id = %d ORDER BY id LIMIT 20", self::APPROVED, ToolServers\Servers::SOURCE, $target, $user_id ), ARRAY_A );
+	}
+
+	/**
 	 * Requests matching filters, newest first.
 	 *
 	 * @param array $args status, identity, user_id, limit, offset.
@@ -603,10 +618,19 @@ final class Requests {
 	/**
 	 * Readable status.
 	 *
-	 * @param string $status Status.
+	 * @param string     $status Status.
+	 * @param array|null $row    The request, to tell a running call from one that
+	 *                           waits for its agent.
 	 * @return string
 	 */
-	public static function status_label( string $status ): string {
+	public static function status_label( string $status, ?array $row = null ): string {
+		if ( self::APPROVED === $status && ToolServers\Servers::SOURCE === ( $row['source'] ?? '' ) ) {
+			$pass = (array) json_decode( (string) ( $row['result'] ?? '' ), true );
+			if ( isset( $pass['until'] ) ) {
+				return (int) $pass['until'] < time() ? __( 'Approved, not used in time', 'axle-agent-approvals' ) : __( 'Approved, waiting for the agent', 'axle-agent-approvals' );
+			}
+		}
+
 		$labels = array(
 			self::PENDING  => __( 'Waiting for approval', 'axle-agent-approvals' ),
 			self::APPROVED => __( 'Approved, running', 'axle-agent-approvals' ),

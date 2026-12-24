@@ -398,6 +398,14 @@ final class Gate {
 			__( 'This call needs approval from a person before it runs. It was saved as request #%d. Nothing has changed yet. Do not send it again: a person reviews it in wp-admin, and if they approve it, it runs then.', 'axle-agent-approvals' ),
 			$id
 		);
+		if ( ! empty( $call['repeat'] ) ) {
+			$message = sprintf(
+				/* translators: 1: request ID, 2: minutes. */
+				__( 'This call needs approval from a person before it runs. It was saved as request #%1$d. Nothing has changed yet. A person reviews it in wp-admin. If they approve it, send the same call again with the same arguments within %2$d minutes of the approval.', 'axle-agent-approvals' ),
+				$id,
+				ToolServers\Servers::pass_minutes()
+			);
+		}
 
 		if ( function_exists( 'wp_register_ability' ) ) {
 			/* translators: 1: ability name, 2: request ID. */
@@ -516,6 +524,8 @@ final class Gate {
 			'method' => strtoupper( (string) ( $call['method'] ?? '' ) ),
 			'kind'   => in_array( $call['kind'] ?? '', Settings::KINDS, true ) ? $call['kind'] : 'write',
 			'input'  => $call['input'] ?? null,
+			// An approved call that only runs when the agent sends it again.
+			'repeat' => ! empty( $call['repeat'] ),
 		);
 	}
 
