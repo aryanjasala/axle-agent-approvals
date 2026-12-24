@@ -383,6 +383,11 @@ final class AxleUi {
 	 * Prints the one-line footer at the bottom of the plugin's own screens.
 	 */
 	public static function footer(): void {
+		/**
+		 * Fires above the footer, on the plugin's own screens only.
+		 */
+		do_action( 'axle_agent_approvals_before_footer' );
+
 		printf(
 			'<p class="axle-footer">%1$s &middot; <a href="%2$s">%3$s</a> &middot; <a href="%4$s">%5$s</a></p>',
 			esc_html__( 'Part of Axle by AryanX', 'axle-agent-approvals' ),

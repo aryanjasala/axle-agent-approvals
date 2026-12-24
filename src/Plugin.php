@@ -8,6 +8,7 @@
 namespace AryanX\Axle\AgentApprovals;
 
 use AryanX\Axle\AgentApprovals\Admin\Page;
+use AryanX\Axle\AgentApprovals\Admin\FamilyLine;
 use AryanX\Axle\AgentApprovals\Cli\Command;
 use AryanX\Axle\AgentApprovals\Guards\AbilityGuard;
 use AryanX\Axle\AgentApprovals\Guards\RestGuard;
@@ -274,6 +275,7 @@ final class Plugin {
 			$this->editor,
 			new Abilities( $this->requests, $this->classifier ),
 			new SessionSignals( $this->approvals ),
+			new FamilyLine(),
 		);
 
 		foreach ( $services as $service ) {
