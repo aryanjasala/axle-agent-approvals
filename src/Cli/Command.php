@@ -378,7 +378,7 @@ final class Command {
 	}
 
 	/**
-	 * Pauses every agent write. Reading keeps working.
+	 * Pauses agent writes through abilities and the REST API. Reading keeps working.
 	 */
 	public function pause(): void {
 		if ( ! $this->settings->pause( get_current_user_id() ) ) {
