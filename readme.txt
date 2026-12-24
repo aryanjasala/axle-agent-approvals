@@ -4,7 +4,7 @@ Tags: ai agent, mcp, approval, audit log, security
 Requires at least: 6.9
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.1
+Stable tag: 1.5.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -250,6 +250,9 @@ Yes, per site. Each site has its own policies, queue and log.
 6. The block editor: "Content assistant changed this", what changed, and Undo this change for this post only.
 
 == Changelog ==
+
+= 1.5.0 =
+* New: name the plugin it works well with above the footer
 
 = 1.4.1 =
 * Fix: shorten the description so WordPress.org shows all of it
