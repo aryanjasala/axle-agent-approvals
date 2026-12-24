@@ -20,7 +20,7 @@ It governs agents: it only holds, refuses and records what they do, and it refus
 
 1. Install and activate the plugin. Administrators get the approver capability (`axle_agent_approvals_approve`), and the plugin adds Tools > AI Agents.
 2. Give each AI agent its own application password under Users > Profile > Application Passwords, or connect it through the MCP adapter plugin. Each application password counts as its own agent.
-3. Open Tools > AI Agents > Policies. By default, read-only calls run, writes run and are logged, and destructive calls and abilities that do not say whether they read or change data wait for approval. A new site also starts with rules that hold plugin, theme, user, application password and settings changes made by an agent. They are ordinary rules: edit or remove them. Add rules for an agent, a user, a role or every agent, and use **Try this policy** to see what they would have done to past calls before you save them.
+3. Open Tools > AI Agents > Policies. A new site starts with rules that hold plugin, theme, user, application password and settings changes made by an agent. They are ordinary rules: edit or remove them. Add rules for an agent, a user, a role or every agent, and use **Try this policy** to see what they would have done to past calls before you save them.
 4. Under **Notifications and webhook** on the same tab, choose whether approvers get an email and a count in the toolbar, and set a webhook address if you want a message in Slack or another tool. Both are optional.
 5. When a call is held, open it from the email, the toolbar or Tools > AI Agents, read the preview of what it would change, and approve or reject it.
 
@@ -28,7 +28,7 @@ It governs agents: it only holds, refuses and records what they do, and it refus
 
 * An email goes to each approver who may decide the request when a call is held. Requests that arrive close together are sent in one email, and a reminder goes out once, 4 hours before a request expires.
 * Emails go only to users of this site, through `wp_mail()`, so they use whatever your site already uses to send email, such as PHP mail or an SMTP plugin. The plugin does not contact any mail service itself. The Policies tab turns emails off for everyone, and each approver can turn them off on their profile.
-* A webhook message is only sent if you entered a webhook address, at the same moments, and when you click "Save and send a test". See External services below.
+* A webhook message is only sent if you entered a webhook address. See External services below.
 
 **Knows which calls are agents:**
 
@@ -50,7 +50,7 @@ It governs agents: it only holds, refuses and records what they do, and it refus
 * Approvers get an email and a webhook message if you set one, and see the call under Tools > AI Agents with a **dry-run preview**: each field before and after, for posts, pages, terms, users, settings and plugins. Abilities can add their own preview; the rest show what the ability says it does.
 * Approve runs the call as the user the agent signed in as. The agent can read what you decided, with your reason, through the `axle-agent-approvals/get-decision` ability (WordPress 6.9 and later). Requests nobody decides expire after a day.
 * An agent can never approve or reject a request, its own or another's. Deciding happens only in wp-admin, after a person signs in, or with WP-CLI.
-* An agent cannot switch the plugin off either: an agent's REST call that would deactivate, delete or update Axle Agent Approvals waits for a person. People signed in to wp-admin activate and deactivate plugins as usual; the plugin never holds them and never activates or deactivates any plugin by itself.
+* An agent cannot switch the plugin off either: an agent's REST call that would deactivate, delete or update Axle Agent Approvals waits for a person. People signed in to wp-admin activate and deactivate plugins as usual.
 * An approved call runs as the user the agent signed in as, so a request made with an application password that was revoked since is refused and ends. If Axle Sessions reports a sign-in that was not the person's, or a sign-out everywhere, the requests their application passwords still hold expire.
 
 **Policies:**
@@ -61,11 +61,11 @@ It governs agents: it only holds, refuses and records what they do, and it refus
 **Audit log and rollback:**
 
 * Agent calls through abilities, MCP and the REST API: who, what, the input (with passwords, tokens and keys removed), the outcome and, for calls that ran, how long it took. Calls another plugin refused at the ability or REST request, such as Axle Read-Only Mode during a freeze, are in the log too. A call WordPress refuses on its own permission or input check may leave no entry, listing abilities over REST is not logged, and neither are XML-RPC calls.
-* Calls are grouped into sessions. **Roll back session** restores each post the agent edited to how it was before the first change (its revision, or a saved copy of title, content and excerpt for types without revisions) and moves posts it created to the trash, after showing you the plan. It also puts menu items back, including deleted ones, and puts back the settings, custom fields and term lists the agent changed, listing each old value first, and **Put the agent's version back** undoes that step. Other changes are listed as not reversible here.
+* Calls are grouped into sessions. **Roll back session** restores each post the agent edited to how it was before the first change (its revision, or a saved copy of title, content and excerpt for types without revisions) and moves posts it created to the trash, after showing you the plan. It also puts menu items back, including deleted ones, and puts back the settings, custom fields and term lists the agent changed, and **Put the agent's version back** undoes that step. Other changes are listed as not reversible here.
 
 **Agent changes, in the editor:**
 
-* Open a post an agent changed in the block editor and the sidebar says "Content assistant changed this 2 hours ago", with **View changes** (each field before and after) and **Undo this change**. It undoes this post only, not the whole session.
+* Open a post an agent changed in the block editor and the sidebar says "Content assistant changed this 2 hours ago", with **View changes** (each field before and after) and **Undo this change**.
 * If a person saved the post since, it warns first, and **Undo anyway** is a second, explicit click. What the post is now stays in its revisions, so the undo can be undone.
 * When a request is held on the post, approvers see it there with **Approve** and **Reject**.
 * The panel is only for people who can edit the post. Nobody sees a change, an agent or a held request on something they could not edit themselves.
@@ -73,7 +73,6 @@ It governs agents: it only holds, refuses and records what they do, and it refus
 **Try a policy before you switch it on:**
 
 * On the Policies tab, **Try this policy** replays the last 30 days of the log against the rules in the form. It shows, per agent, how many calls would be allowed, held, refused or rate limited, and what changes from today, such as "14 calls that ran would have waited for approval", with example calls. Nothing is saved.
-* The replay uses the same decision code as live calls.
 * When you approve the same kind of call from an agent five times and never reject it, the queue suggests an allow rule and shows what it would have done. You accept it, and can undo it.
 
 **Approvers need the rights for what the call would do:**
@@ -85,14 +84,12 @@ It governs agents: it only holds, refuses and records what they do, and it refus
 **Evidence:**
 
 * Download a session as a JSON file with its calls, decisions, approvers and timings, signed by your site. `wp axle-agent-approvals verify-evidence` says whether it changed.
-* Approvers see the number of waiting requests in the toolbar (also on phones), the menu and the browser tab title, which follows the queue without a reload. The number counts only the requests that person may open and decide, so one approver never learns about another's.
+* Approvers see the number of waiting requests in the toolbar (also on phones), the menu and the browser tab title, which follows the queue without a reload. The number counts only the requests that person may decide.
 
 **Notifications:**
 
-* When a call is held, approvers get an email, and a webhook message in JSON or Slack format if you set an address on the Policies tab. It has the agent, the call, the dry-run summary with secrets removed and a link.
-* The link opens the request in wp-admin. You sign in and confirm there. Nothing is approved from a message.
-* The first request after a quiet spell goes out at once. A burst that follows is grouped into one message. A reminder goes out once, 4 hours before a request expires.
-* Each approver turns their own email, reminder and toolbar count off on their profile.
+* A message has the agent, the call, the dry-run summary with secrets removed and a link. The link opens the request in wp-admin, where you sign in and decide. Nothing is approved from a message.
+* The first request after a quiet spell goes out at once, and a burst that follows is grouped into one message.
 * People are only told about requests on things they could change themselves. The webhook shows details only for what the person who saved it could open.
 
 Free and open source under the GPL. No pro version, no upsells, no ads in wp-admin, no tracking. And it stays that way.
@@ -119,20 +116,15 @@ The log and the queue hold user IDs, IP addresses and what agents sent. Inputs a
 
 = WP-CLI =
 
-* `wp axle-agent-approvals rehearse <id>` runs a held request in a transaction that is rolled back and prints what it did.
-* `wp axle-agent-approvals pending`, `show <id>`, `approve <id> [--only=<keys>]` and `reject <id> --reason=<reason>` work the approval queue. `--only` approves part of a request.
-* `wp axle-agent-approvals log [--identity=<agent>] [--status=<status>]` lists agent calls.
+* `wp axle-agent-approvals pending`, `show <id>`, `approve <id>` and `reject <id> --reason=<reason>` work the approval queue.
 * `wp axle-agent-approvals pause` and `resume` stop and restart agent writes.
 * `wp axle-agent-approvals rollback <agent> [--since=<when>] [--dry-run]` rolls back what an agent changed.
-* `wp axle-agent-approvals rollback-undo <session>` puts the agent's version of rolled back settings, custom fields and term lists back.
-* `wp axle-agent-approvals post-changes <post_id>` shows the latest agent change to a post, and `undo-change <post_id> [--force]` undoes it for that post only.
-* `wp axle-agent-approvals simulate --policy=<file> --days=<n>` tries a draft policy on past calls. `evidence <session>` prints signed session evidence to standard output (redirect it to save it), and `verify-evidence <file>` checks it.
-* `wp axle-agent-approvals presets` lists the presets for application passwords, and `apply-preset <uuid> <preset>` adds one to a password.
-* `wp axle-agent-approvals rules`, `add-rule`, `delete-rule`, `settings`, `sessions` and `cleanup` cover the rest.
+
+Every command, with its options, is in [the reference](https://github.com/aryanjasala/axle-agent-approvals/blob/main/docs/REFERENCE.md).
 
 = For developers =
 
-Defaults, limits, lists and messages have filters, and decisions fire actions. The final decision for each call goes through `axle_agent_approvals_policy`, and abilities supply their dry-run preview through `axle_agent_approvals_dry_run`. The full list is in [the reference](https://github.com/aryanjasala/axle-agent-approvals/blob/main/docs/REFERENCE.md).
+Defaults, limits, lists and messages have filters, and decisions fire actions. The final decision for each call goes through `axle_agent_approvals_policy`, and abilities supply their dry-run preview through `axle_agent_approvals_dry_run`. The same reference lists them all.
 
 == Frequently Asked Questions ==
 
