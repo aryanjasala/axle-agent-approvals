@@ -40,7 +40,8 @@ It governs agents: it only holds, refuses and records what they do, and it refus
 **Says what is covered:**
 
 * The Policies tab lists each agent connection on the site as covered, partly covered or not covered, with the reason and the last call seen. Site Health and `wp axle-agent-approvals connections` say the same.
-* The MCP adapter and application passwords are covered. Tool calls of AI Engine's MCP server are checked and logged as plain writes, with the tool inside not told apart yet. Royal MCP is not covered yet.
+* The MCP adapter, application passwords, AI Engine's MCP server and Royal MCP are covered. A server the plugin does not know is partly covered or not covered yet.
+* On AI Engine and Royal MCP each tool is checked by name, so a delete waits for approval and a read passes. Most AI Engine calls run when you approve them. For Royal MCP the agent sends the same call again within 15 minutes, and it is let through once.
 
 **Holds risky calls for approval:**
 
@@ -157,7 +158,7 @@ Yes. Calls this plugin refuses are in the log, and so are calls another plugin b
 
 = Does it work with AI Engine or Royal MCP? =
 
-Partly, so far. A tool call to AI Engine's MCP server is checked and logged as a write. By default writes run, so a delete there is logged and not held: add a rule for `/mcp/v1/http` to hold every tool call. Royal MCP is not covered yet. The Policies tab lists what is covered on your site.
+Yes. Each tool call on their MCP servers is checked by name. With the default policy a delete waits for approval, and reads and ordinary writes run and are logged. A person using AI Engine's own screens in wp-admin is not held. A tool call cannot be previewed or rehearsed, so read what the agent sent before you approve it.
 
 = Does it work with the MCP adapter? =
 
