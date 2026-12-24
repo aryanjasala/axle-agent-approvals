@@ -37,6 +37,11 @@ It governs agents: it only holds, refuses and records what they do, and it refus
 * Each application password is its own agent, so "Shop assistant" and "Content assistant" get their own rules, limits and log.
 * A person in wp-admin is not an agent, even when a screen of another plugin runs abilities in the browser. Those calls run straight away.
 
+**Says what is covered:**
+
+* The Policies tab lists each agent connection on the site as covered, partly covered or not covered, with the reason and the last call seen. Site Health and `wp axle-agent-approvals connections` say the same.
+* The MCP adapter and application passwords are covered. Tool calls of AI Engine's MCP server are checked and logged as plain writes, with the tool inside not told apart yet. Royal MCP is not covered yet.
+
 **Holds risky calls for approval:**
 
 * By default, read-only calls run, writes run and are logged, and destructive calls (abilities marked destructive, REST DELETE) and abilities that do not say whether they read or change data wait for approval.
@@ -149,6 +154,10 @@ No, not every write is held: by default destructive calls and abilities that do 
 = Are refused calls recorded too? =
 
 Yes. Calls this plugin refuses are in the log, and so are calls another plugin blocks at the ability or REST request, such as during a Read-Only Mode freeze. A refused XML-RPC sign-in is logged at most once an hour for each application password.
+
+= Does it work with AI Engine or Royal MCP? =
+
+Partly, so far. A tool call to AI Engine's MCP server is checked and logged as a write. By default writes run, so a delete there is logged and not held: add a rule for `/mcp/v1/http` to hold every tool call. Royal MCP is not covered yet. The Policies tab lists what is covered on your site.
 
 = Does it work with the MCP adapter? =
 

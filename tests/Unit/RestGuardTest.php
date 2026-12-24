@@ -139,14 +139,13 @@ final class RestGuardTest extends AgentTestCase {
 
 	public function test_the_abilities_api_is_left_to_the_ability_check_but_is_not_an_agent_route(): void {
 		$this->assertContains( '/wp-abilities/v1/', RestGuard::passthrough_routes() );
-		$this->assertContains( '/mcp/', RestGuard::passthrough_routes() );
+		$this->assertNotContains( '/mcp/', RestGuard::passthrough_routes(), 'Only the routes of servers that run abilities pass, not the whole prefix.' );
 		$this->assertContains( '/batch/v1', RestGuard::passthrough_routes() );
 	}
 
 	public function test_routes_that_run_abilities_are_checked_per_ability(): void {
 		$this->as_app_password();
-
-		foreach ( array( '/wp-abilities/v1/abilities/my/delete/run', '/mcp/mcp-adapter-default-server', '/batch/v1' ) as $route ) {
+		foreach ( array( '/wp-abilities/v1/abilities/my/delete/run', '/batch/v1' ) as $route ) {
 			$this->assertNull( $this->guard->guard( null, null, $this->request( 'POST', $route ) ), $route );
 		}
 		$this->assertSame( array(), $this->wpdb->inserted );
