@@ -394,6 +394,11 @@ final class Review {
 			);
 		}
 
+		// The tool checks its own permissions when it runs.
+		if ( ToolServers\Servers::SOURCE === ( $request['source'] ?? '' ) ) {
+			return true;
+		}
+
 		if ( 'rest' !== ( $request['source'] ?? '' ) || ! function_exists( 'rest_get_server' ) ) {
 			return false;
 		}

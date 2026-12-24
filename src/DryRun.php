@@ -84,6 +84,18 @@ final class DryRun {
 			}
 		}
 
+		if ( ToolServers\Servers::SOURCE === ( $call['source'] ?? '' ) ) {
+			list( , $tool ) = ToolServers\Servers::split( (string) $call['target'] );
+
+			return self::normalize(
+				array(
+					'supported' => false,
+					/* translators: 1: tool name, 2: plugin name, such as AI Engine. */
+					'summary'   => sprintf( __( 'Runs the tool %1$s of %2$s. It cannot be previewed: read what the agent sent.', 'axle-agent-approvals' ), $tool, ToolServers\Servers::label_of( (string) $call['target'] ) ),
+				)
+			);
+		}
+
 		if ( 'ability' === ( $call['source'] ?? '' ) ) {
 			return Redactor::preview( self::normalize( self::ability( (string) $call['target'], $call['input'] ?? null ) ) );
 		}

@@ -17,10 +17,11 @@ function axle_agent_approvals_uninstall_site(): void {
 	foreach ( array( 'axle_agent_approvals_', 'agent_governance_' ) as $axle_agent_approvals_prefix ) {
 		wp_clear_scheduled_hook( $axle_agent_approvals_prefix . 'cleanup' );
 		wp_clear_scheduled_hook( $axle_agent_approvals_prefix . 'flush_notifications' );
-		foreach ( array( 'settings', 'rules', 'db_version', 'outbox', 'last_notified', 'reminded', 'webhook_status', 'redo', 'starter_rules' ) as $axle_agent_approvals_option ) {
+		foreach ( array( 'settings', 'rules', 'db_version', 'outbox', 'last_notified', 'reminded', 'webhook_status', 'redo', 'starter_rules', 'uncovered' ) as $axle_agent_approvals_option ) {
 			delete_option( $axle_agent_approvals_prefix . $axle_agent_approvals_option );
 		}
 		delete_transient( $axle_agent_approvals_prefix . 'suggestions' );
+		delete_transient( $axle_agent_approvals_prefix . 'unknown_servers' );
 		delete_option( $axle_agent_approvals_prefix . 'pending_gen' );
 		// The short waiting-count transients.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Removing the plugin's own cached numbers on uninstall.

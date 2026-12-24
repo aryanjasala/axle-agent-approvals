@@ -8,6 +8,7 @@
 namespace AryanX\Axle\AgentApprovals\Admin;
 
 use AryanX\Axle\AgentApprovals\Approvals;
+use AryanX\Axle\AgentApprovals\Connections;
 use AryanX\Axle\AgentApprovals\Evidence;
 use AryanX\Axle\AgentApprovals\Log;
 use AryanX\Axle\AgentApprovals\Notifier;
@@ -103,6 +104,13 @@ final class Page implements Service {
 	private Evidence $evidence;
 
 	/**
+	 * Agent connections and their coverage.
+	 *
+	 * @var Connections|null
+	 */
+	private ?Connections $connections;
+
+	/**
 	 * Sets up the screen.
 	 *
 	 * @param Settings    $settings  Settings.
@@ -113,8 +121,9 @@ final class Page implements Service {
 	 * @param Suggestions $suggestions Allow rules the approvals suggest.
 	 * @param Simulator   $simulator Replays the log against a draft policy.
 	 * @param Evidence    $evidence  Signed session evidence.
+	 * @param Connections $connections Agent connections and their coverage.
 	 */
-	public function __construct( Settings $settings, Log $log, Requests $requests, Approvals $approvals, Rollback $rollback, Suggestions $suggestions, Simulator $simulator, Evidence $evidence ) {
+	public function __construct( Settings $settings, Log $log, Requests $requests, Approvals $approvals, Rollback $rollback, Suggestions $suggestions, Simulator $simulator, Evidence $evidence, ?Connections $connections = null ) {
 		$this->settings    = $settings;
 		$this->log         = $log;
 		$this->requests    = $requests;
@@ -123,6 +132,7 @@ final class Page implements Service {
 		$this->suggestions = $suggestions;
 		$this->simulator   = $simulator;
 		$this->evidence    = $evidence;
+		$this->connections = $connections;
 	}
 
 	/**
@@ -411,6 +421,7 @@ final class Page implements Service {
 
 		$messages = array(
 			'executed'       => array( 'success', __( 'Approved. The call ran.', 'axle-agent-approvals' ) ),
+			'approved'       => array( 'success', __( 'Approved, waiting for the agent. It runs when the agent sends the same call again.', 'axle-agent-approvals' ) ),
 			'failed'         => array( 'warning', __( 'Approved, but the call failed. The error is under Result.', 'axle-agent-approvals' ) ),
 			'rejected'       => array( 'success', __( 'Rejected. The agent will see your reason.', 'axle-agent-approvals' ) ),
 			'rehearsed'      => array( 'success', __( 'Rehearsed. Nothing was kept: the call ran and its database changes were rolled back. What it did is under Rehearsal.', 'axle-agent-approvals' ) ),
@@ -732,7 +743,7 @@ final class Page implements Service {
 	 * the log against the draft in it and shows the result above the form.
 	 */
 	private function render_policies(): void {
-		$view = new PoliciesView( $this->settings, $this->log, $this->simulator );
+		$view = new PoliciesView( $this->settings, $this->log, $this->simulator, $this->connections );
 
 		if ( ! isset( $_POST['axle_agent_approvals_try'] ) ) {
 			$view->render();

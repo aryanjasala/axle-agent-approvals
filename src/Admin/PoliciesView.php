@@ -7,6 +7,7 @@
 
 namespace AryanX\Axle\AgentApprovals\Admin;
 
+use AryanX\Axle\AgentApprovals\Connections;
 use AryanX\Axle\AgentApprovals\Log;
 use AryanX\Axle\AgentApprovals\Settings;
 use AryanX\Axle\AgentApprovals\Simulator;
@@ -42,16 +43,25 @@ final class PoliciesView {
 	private ?Simulator $simulator;
 
 	/**
+	 * Agent connections and their coverage.
+	 *
+	 * @var Connections|null
+	 */
+	private ?Connections $connections;
+
+	/**
 	 * Sets up the tab.
 	 *
-	 * @param Settings       $settings  Settings.
-	 * @param Log            $log       The audit log.
-	 * @param Simulator|null $simulator Replays the log against a draft.
+	 * @param Settings         $settings  Settings.
+	 * @param Log              $log       The audit log.
+	 * @param Simulator|null   $simulator   Replays the log against a draft.
+	 * @param Connections|null $connections Agent connections and their coverage.
 	 */
-	public function __construct( Settings $settings, Log $log, ?Simulator $simulator = null ) {
-		$this->settings  = $settings;
-		$this->log       = $log;
-		$this->simulator = $simulator;
+	public function __construct( Settings $settings, Log $log, ?Simulator $simulator = null, ?Connections $connections = null ) {
+		$this->settings    = $settings;
+		$this->log         = $log;
+		$this->simulator   = $simulator;
+		$this->connections = $connections;
 	}
 
 	/**
@@ -85,6 +95,9 @@ final class PoliciesView {
 			$jumps['axle-agent-approvals-try'] = __( 'Try this policy', 'axle-agent-approvals' );
 		}
 		echo '<nav class="axle-agent-approvals-jump" aria-label="' . esc_attr__( 'Jump to a section', 'axle-agent-approvals' ) . '"><span class="axle-agent-approvals-jump__label">' . esc_html__( 'Jump to', 'axle-agent-approvals' ) . '</span><ul class="axle-agent-approvals-jump__list">';
+		if ( $this->connections ) {
+			$jumps['axle-agent-approvals-connections'] = __( 'Agent connections', 'axle-agent-approvals' );
+		}
 		foreach ( $jumps as $anchor => $label ) {
 			printf( '<li><a href="#%1$s">%2$s</a></li>', esc_attr( $anchor ), esc_html( $label ) );
 		}
@@ -184,6 +197,52 @@ final class PoliciesView {
 
 		submit_button( __( 'Save policies', 'axle-agent-approvals' ) );
 		echo '</form>';
+
+		$this->render_connections();
+	}
+
+	/**
+	 * The card listing each way an agent can reach the site, and whether it is covered.
+	 */
+	private function render_connections(): void {
+		if ( ! $this->connections ) {
+			return;
+		}
+
+		echo '<section class="axle-card" id="axle-agent-approvals-connections" aria-labelledby="axle-agent-approvals-connections-title"><h2 class="axle-card__title" id="axle-agent-approvals-connections-title">' . esc_html__( 'Agent connections', 'axle-agent-approvals' ) . '</h2>';
+		echo '<p class="description">' . esc_html__( 'The ways an agent can reach this site now, and how much of each one is covered.', 'axle-agent-approvals' ) . '</p>';
+		echo '<table class="widefat striped axle-agent-approvals-stack"><thead><tr><th scope="col">' . esc_html__( 'Connection', 'axle-agent-approvals' ) . '</th><th scope="col">' . esc_html__( 'Coverage', 'axle-agent-approvals' ) . '</th><th scope="col">' . esc_html__( 'Why', 'axle-agent-approvals' ) . '</th><th scope="col">' . esc_html__( 'Last call', 'axle-agent-approvals' ) . '</th></tr></thead><tbody>';
+
+		$tones = array(
+			Connections::FULL    => 'good',
+			Connections::PARTIAL => 'warning',
+			Connections::NONE    => 'error',
+		);
+		$shown = 0;
+		foreach ( $this->connections->all() as $connection ) {
+			if ( ! $connection['active'] ) {
+				continue;
+			}
+			++$shown;
+			$seen = '' === $connection['last_seen'] ? 0 : (int) strtotime( $connection['last_seen'] . ' UTC' );
+			printf(
+				'<tr><td data-colname="%1$s"><strong>%2$s</strong></td><td data-colname="%3$s"><span class="axle-badge axle-badge--%4$s">%5$s</span></td><td data-colname="%6$s">%7$s</td><td data-colname="%8$s">%9$s</td></tr>',
+				esc_attr__( 'Connection', 'axle-agent-approvals' ),
+				esc_html( $connection['label'] ),
+				esc_attr__( 'Coverage', 'axle-agent-approvals' ),
+				esc_attr( $tones[ $connection['coverage'] ] ),
+				esc_html( Connections::coverage_label( $connection['coverage'] ) ),
+				esc_attr__( 'Why', 'axle-agent-approvals' ),
+				esc_html( $connection['reason'] ),
+				esc_attr__( 'Last call', 'axle-agent-approvals' ),
+				$seen ? esc_html( sprintf( /* translators: %s: time span, such as "2 hours". */ __( '%s ago', 'axle-agent-approvals' ), human_time_diff( $seen ) ) ) : esc_html__( 'None yet', 'axle-agent-approvals' )
+			);
+		}
+		if ( ! $shown ) {
+			echo '<tr><td colspan="4">' . esc_html__( 'No agent connection is switched on.', 'axle-agent-approvals' ) . '</td></tr>';
+		}
+
+		echo '</tbody></table></section>';
 	}
 
 	/**

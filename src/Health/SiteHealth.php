@@ -9,6 +9,7 @@ namespace AryanX\Axle\AgentApprovals\Health;
 
 use AryanX\Axle\AgentApprovals\Admin\Page;
 use AryanX\Axle\AgentApprovals\Capability;
+use AryanX\Axle\AgentApprovals\Connections;
 use AryanX\Axle\AgentApprovals\Notifier;
 use AryanX\Axle\AgentApprovals\Webhook;
 use AryanX\Axle\AgentApprovals\Requests;
@@ -43,14 +44,23 @@ final class SiteHealth implements Service {
 	private Requests $requests;
 
 	/**
+	 * Agent connections and their coverage.
+	 *
+	 * @var Connections|null
+	 */
+	private ?Connections $connections;
+
+	/**
 	 * Sets up the check.
 	 *
-	 * @param Settings $settings Settings.
-	 * @param Requests $requests The approval queue.
+	 * @param Settings         $settings    Settings.
+	 * @param Requests         $requests    The approval queue.
+	 * @param Connections|null $connections Agent connections and their coverage.
 	 */
-	public function __construct( Settings $settings, Requests $requests ) {
-		$this->settings = $settings;
-		$this->requests = $requests;
+	public function __construct( Settings $settings, Requests $requests, ?Connections $connections = null ) {
+		$this->settings    = $settings;
+		$this->requests    = $requests;
+		$this->connections = $connections;
 	}
 
 	/**
@@ -164,6 +174,23 @@ final class SiteHealth implements Service {
 
 		if ( $this->settings->get( 'allow_xmlrpc' ) ) {
 			return self::result( 'recommended', __( 'Application passwords can sign in over XML-RPC', 'axle-agent-approvals' ), __( 'Passwords without rules of their own can sign in over XML-RPC, where calls are not held, logged or paused. Turn the XML-RPC setting off on the Policies tab once no app needs it.', 'axle-agent-approvals' ), $actions );
+		}
+
+		$uncovered = $this->connections ? $this->connections->uncovered() : array();
+		if ( $uncovered ) {
+			$names = array();
+			foreach ( $uncovered as $connection ) {
+				/* translators: 1: connection name, 2: how much is covered, such as "Not covered". */
+				$names[] = sprintf( __( '%1$s (%2$s)', 'axle-agent-approvals' ), $connection['label'], Connections::coverage_label( $connection['coverage'] ) );
+			}
+
+			return self::result(
+				'recommended',
+				__( 'Some agent connections are not covered', 'axle-agent-approvals' ),
+				/* translators: %s: list of connections. */
+				sprintf( __( 'Not every call through these is held or logged yet: %s. The Policies tab says why for each one.', 'axle-agent-approvals' ), implode( ', ', $names ) ),
+				$actions
+			);
 		}
 
 		return self::result( 'good', __( 'AI agents are governed', 'axle-agent-approvals' ), __( 'Agent calls are logged, and risky ones wait for approval.', 'axle-agent-approvals' ), $actions );

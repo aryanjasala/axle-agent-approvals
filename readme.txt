@@ -37,6 +37,12 @@ It governs agents: it only holds, refuses and records what they do, and it refus
 * Each application password is its own agent, so "Shop assistant" and "Content assistant" get their own rules, limits and log.
 * A person in wp-admin is not an agent, even when a screen of another plugin runs abilities in the browser. Those calls run straight away.
 
+**Says what is covered:**
+
+* The Policies tab lists each agent connection on the site as covered, partly covered or not covered, with the reason and the last call seen. Site Health and `wp axle-agent-approvals connections` say the same.
+* The MCP adapter, application passwords, AI Engine's MCP server and Royal MCP are covered. A server the plugin does not know is partly covered or not covered yet.
+* On AI Engine and Royal MCP each tool is checked by name, so a delete waits for approval and a read passes. Most AI Engine calls run when you approve them. For Royal MCP the agent sends the same call again within 15 minutes, and it is let through once.
+
 **Holds risky calls for approval:**
 
 * By default, read-only calls run, writes run and are logged, and destructive calls (abilities marked destructive, REST DELETE) and abilities that do not say whether they read or change data wait for approval.
@@ -149,6 +155,10 @@ No, not every write is held: by default destructive calls and abilities that do 
 = Are refused calls recorded too? =
 
 Yes. Calls this plugin refuses are in the log, and so are calls another plugin blocks at the ability or REST request, such as during a Read-Only Mode freeze. A refused XML-RPC sign-in is logged at most once an hour for each application password.
+
+= Does it work with AI Engine or Royal MCP? =
+
+Yes. Each tool call on their MCP servers is checked by name. With the default policy a delete waits for approval, and reads and ordinary writes run and are logged. A person using AI Engine's own screens in wp-admin is not held. A tool call cannot be previewed or rehearsed, so read what the agent sent before you approve it.
 
 = Does it work with the MCP adapter? =
 

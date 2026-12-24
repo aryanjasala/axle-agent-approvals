@@ -13,6 +13,7 @@ use AryanX\Axle\AgentApprovals\Guards\AbilityGuard;
 use AryanX\Axle\AgentApprovals\Guards\RestGuard;
 use AryanX\Axle\AgentApprovals\Guards\XmlRpcGuard;
 use AryanX\Axle\AgentApprovals\Health\SiteHealth;
+use AryanX\Axle\AgentApprovals\ToolServers\Servers;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -134,6 +135,20 @@ final class Plugin {
 	private Editor $editor;
 
 	/**
+	 * Tool calls on other plugins' MCP servers.
+	 *
+	 * @var Servers
+	 */
+	private Servers $servers;
+
+	/**
+	 * The agent connections on the site.
+	 *
+	 * @var Connections
+	 */
+	private Connections $connections;
+
+	/**
 	 * Starts the plugin. Runs on `plugins_loaded`.
 	 */
 	public static function boot(): void {
@@ -158,20 +173,23 @@ final class Plugin {
 	 * Builds the shared objects.
 	 */
 	private function __construct() {
-		$this->settings    = new Settings();
-		$this->context     = new Context();
-		$this->classifier  = new Classifier( $this->context );
-		$this->log         = new Log();
-		$this->requests    = new Requests();
-		$this->policy      = new Policy( $this->settings, $this->log );
-		$this->notifier    = new Notifier( $this->settings, $this->requests );
-		$this->gate        = new Gate( $this->settings, $this->context, $this->classifier, $this->policy, $this->log, $this->requests, new DryRun(), $this->notifier );
-		$this->approvals   = new Approvals( $this->requests, $this->context );
+		$this->settings   = new Settings();
+		$this->context    = new Context();
+		$this->classifier = new Classifier( $this->context );
+		$this->log        = new Log();
+		$this->requests   = new Requests();
+		$this->policy     = new Policy( $this->settings, $this->log );
+		$this->notifier   = new Notifier( $this->settings, $this->requests );
+		$this->gate       = new Gate( $this->settings, $this->context, $this->classifier, $this->policy, $this->log, $this->requests, new DryRun(), $this->notifier );
+		$this->approvals  = new Approvals( $this->requests, $this->context );
+		$this->servers    = new Servers( $this->gate, $this->context, $this->requests, $this->settings );
+		$this->approvals->use_tool_servers( $this->servers );
 		$this->rollback    = new Rollback( $this->log );
 		$this->simulator   = new Simulator( $this->settings, $this->log );
 		$this->suggestions = new Suggestions( $this->settings, $this->requests, $this->simulator );
 		$this->evidence    = new Evidence( $this->log, $this->requests );
 		$this->post_index  = new PostIndex( $this->settings );
+		$this->connections = new Connections( $this->log, $this->servers );
 		$this->editor      = new Editor( $this->post_index, $this->log, $this->requests, $this->approvals, $this->rollback, $this->classifier );
 	}
 
@@ -238,6 +256,8 @@ final class Plugin {
 
 		$services = array(
 			$this->context,
+			$this->connections,
+			$this->servers,
 			new Capability(),
 			new Changes( $this->context ),
 			new AbilityGuard( $this->gate, $this->context ),
@@ -248,8 +268,8 @@ final class Plugin {
 			new Presets( $this->settings ),
 			new Cleanup( $this->settings, $this->log, $this->requests, $this->approvals ),
 			new Privacy( $this->settings, $this->log, $this->requests ),
-			new Page( $this->settings, $this->log, $this->requests, $this->approvals, $this->rollback, $this->suggestions, $this->simulator, $this->evidence ),
-			new SiteHealth( $this->settings, $this->requests ),
+			new Page( $this->settings, $this->log, $this->requests, $this->approvals, $this->rollback, $this->suggestions, $this->simulator, $this->evidence, $this->connections ),
+			new SiteHealth( $this->settings, $this->requests, $this->connections ),
 			$this->post_index,
 			$this->editor,
 			new Abilities( $this->requests, $this->classifier ),
@@ -264,7 +284,7 @@ final class Plugin {
 		add_action( 'shutdown', array( $this->gate, 'close_open_frames' ), 0 );
 
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
-			\WP_CLI::add_command( 'axle-agent-approvals', new Command( $this->settings, $this->log, $this->requests, $this->approvals, $this->rollback, $this->simulator, $this->evidence, $this->notifier, $this->editor ) );
+			\WP_CLI::add_command( 'axle-agent-approvals', new Command( $this->settings, $this->log, $this->requests, $this->approvals, $this->rollback, $this->simulator, $this->evidence, $this->notifier, $this->editor, $this->connections ) );
 		}
 	}
 }

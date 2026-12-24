@@ -8,6 +8,7 @@
 namespace AryanX\Axle\AgentApprovals\Guards;
 
 use AryanX\Axle\AgentApprovals\Classifier;
+use AryanX\Axle\AgentApprovals\Connections;
 use AryanX\Axle\AgentApprovals\Gate;
 use AryanX\Axle\AgentApprovals\Review;
 use AryanX\Axle\AgentApprovals\Service;
@@ -19,9 +20,12 @@ defined( 'ABSPATH' ) || exit;
  * Checks each REST request an agent makes, such as POST /wp/v2/posts/12 with an
  * application password, before WordPress runs it.
  *
- * Routes that run abilities (the Abilities API and the MCP adapter) and the
- * batch route are let through here, because each ability or request inside
- * them is checked on its own.
+ * Routes that run abilities (the Abilities API and the MCP adapter's servers)
+ * and the batch route are let through here, because each ability or request
+ * inside them is checked on its own.
+ *
+ * Another MCP server under an agent route runs its own tools. Its tool calls
+ * are checked after its own sign-in, so the log names the user it signed in.
  */
 final class RestGuard implements Service {
 
@@ -36,6 +40,11 @@ final class RestGuard implements Service {
 	 * @var Gate
 	 */
 	private Gate $gate;
+
+	/**
+	 * MCP messages that only set up a session or read what a server offers.
+	 */
+	private const PROTOCOL_METHODS = array( 'initialize', 'ping', 'tools/list', 'resources/list', 'resources/read', 'resources/templates/list', 'prompts/list', 'prompts/get', 'completion/complete', 'logging/setLevel' );
 
 	/**
 	 * Open frames per request object.
@@ -72,6 +81,7 @@ final class RestGuard implements Service {
 	 */
 	public function register(): void {
 		add_filter( 'rest_pre_dispatch', array( $this, 'guard' ), 5, 3 );
+		add_filter( 'rest_dispatch_request', array( $this, 'guard_tool_call' ), 5, 4 );
 		add_filter( 'rest_request_after_callbacks', array( $this, 'after' ), 1000, 3 );
 		add_filter( 'rest_post_dispatch', array( $this, 'post_dispatch' ), 1000, 3 );
 	}
@@ -86,10 +96,12 @@ final class RestGuard implements Service {
 		 * Filters the REST routes the REST check leaves alone, because what runs
 		 * inside them is checked one by one.
 		 *
-		 * @param string[] $routes Route prefixes. Default the agent routes (the
-		 *                         MCP adapter), the Abilities API and /batch/v1.
+		 * @param string[] $routes Route prefixes. Default the routes of the MCP
+		 *                         adapter's servers, the Abilities API and
+		 *                         /batch/v1. A route under an agent prefix that
+		 *                         is not listed here is checked.
 		 */
-		$routes = (array) apply_filters( 'axle_agent_approvals_passthrough_routes', array_merge( array_keys( Classifier::agent_routes() ), array( self::ABILITIES_ROUTE, '/batch/v1' ) ) );
+		$routes = (array) apply_filters( 'axle_agent_approvals_passthrough_routes', array_merge( Connections::passed_routes(), array( self::ABILITIES_ROUTE, '/batch/v1' ) ) );
 
 		return array_values( array_filter( array_map( 'strval', $routes ) ) );
 	}
@@ -141,16 +153,15 @@ final class RestGuard implements Service {
 			$this->in_batch = true;
 		}
 
-		foreach ( self::passthrough_routes() as $prefix ) {
-			if ( 0 === strpos( $route, $prefix ) ) {
-				return $result;
-			}
+		// An MCP message waits for guard_tool_call(), which runs once the server has signed the caller in.
+		if ( self::passes( $route ) || self::is_mcp_message( $request ) ) {
+			return $result;
 		}
 
 		$method = strtoupper( (string) $request->get_method() );
 		$call   = array(
 			'source' => 'rest',
-			'target' => $route,
+			'target' => Connections::canonical_route( $route ),
 			'method' => $method,
 			'kind'   => self::kind( $method ),
 			'input'  => self::input( $request ),
@@ -198,6 +209,134 @@ final class RestGuard implements Service {
 		}
 
 		return $result;
+	}
+
+	/**
+	 * Checks a tool call sent to an MCP server this plugin has no adapter for.
+	 * Runs after the server's permission check, before its handler.
+	 *
+	 * @param mixed            $result  Response to use instead, or null.
+	 * @param \WP_REST_Request $request Request.
+	 * @param string           $pattern Route pattern.
+	 * @param array            $handler Route handler.
+	 * @return mixed
+	 */
+	public function guard_tool_call( $result, $request, $pattern = '', $handler = array() ) {
+		if ( null !== $result || self::passes( (string) $request->get_route() ) || ! self::is_mcp_message( $request ) ) {
+			return $result;
+		}
+
+		$messages = self::messages( $request );
+		$calls    = array_filter(
+			$messages,
+			static function ( array $message ): bool {
+				$method = (string) $message['method'];
+
+				return 0 !== strpos( $method, 'notifications/' ) && ! in_array( $method, self::PROTOCOL_METHODS, true );
+			}
+		);
+		if ( ! $calls ) {
+			return $result;
+		}
+
+		$method = strtoupper( (string) $request->get_method() );
+		$frame  = $this->gate->enter(
+			array(
+				'source' => 'rest',
+				'target' => Connections::canonical_route( (string) $request->get_route() ),
+				'method' => $method,
+				'kind'   => self::kind( $method ),
+				'input'  => self::input( $request ),
+			)
+		);
+
+		if ( is_wp_error( $frame ) ) {
+			$id = 1 === count( $messages ) ? ( $messages[0]['id'] ?? null ) : null;
+
+			// An MCP client only shows the model what a tool result says.
+			return null === $id ? $frame : new \WP_REST_Response(
+				array(
+					'jsonrpc' => '2.0',
+					'id'      => $id,
+					'result'  => array(
+						'content' => array(
+							array(
+								'type' => 'text',
+								'text' => $frame->get_error_message(),
+							),
+						),
+						'isError' => true,
+					),
+				),
+				200
+			);
+		}
+
+		if ( is_int( $frame ) ) {
+			$this->frames[ spl_object_id( $request ) ] = $frame;
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Whether a route is one the REST check leaves alone.
+	 *
+	 * @param string $route Route.
+	 * @return bool
+	 */
+	private static function passes( string $route ): bool {
+		foreach ( self::passthrough_routes() as $prefix ) {
+			if ( 0 === strpos( $route, $prefix ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * The JSON-RPC messages a request carries, or an empty list when its body is
+	 * anything else.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 * @return array[]
+	 */
+	private static function messages( $request ): array {
+		$body = (array) $request->get_json_params();
+		if ( ! $body ) {
+			return array();
+		}
+
+		$messages = isset( $body['jsonrpc'] ) ? array( $body ) : array_values( $body );
+		foreach ( $messages as $message ) {
+			$message = (array) $message;
+			if ( '2.0' !== ( $message['jsonrpc'] ?? '' ) || ! is_string( $message['method'] ?? null ) ) {
+				return array();
+			}
+		}
+
+		return $messages;
+	}
+
+	/**
+	 * Whether a request is an MCP message to a server under an agent route.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 * @return bool
+	 */
+	private static function is_mcp_message( $request ): bool {
+		if ( 'POST' !== strtoupper( (string) $request->get_method() ) ) {
+			return false;
+		}
+
+		foreach ( array_keys( Classifier::agent_routes() ) as $prefix ) {
+			if ( 0 === stripos( (string) $request->get_route(), (string) $prefix ) ) {
+				return array() !== self::messages( $request );
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -344,7 +483,7 @@ final class RestGuard implements Service {
 
 		return array(
 			'source' => 'rest',
-			'target' => $route,
+			'target' => Connections::canonical_route( $route ),
 			'method' => $method,
 			'kind'   => self::kind( $method ),
 			'input'  => self::input( $request ),
@@ -413,6 +552,10 @@ final class RestGuard implements Service {
 	public static function input( $request ): array {
 		$query = (array) $request->get_query_params();
 		unset( $query['rest_route'], $query['_method'], $query['_envelope'], $query['_wpnonce'] );
+		if ( 0 === stripos( (string) $request->get_route(), '/mcp/' ) ) {
+			// AI Engine also takes its token here.
+			unset( $query['token'] );
+		}
 
 		$body = $request->get_json_params();
 		if ( ! $body ) {

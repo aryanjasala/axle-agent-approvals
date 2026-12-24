@@ -8,6 +8,7 @@
 namespace AryanX\Axle\AgentApprovals\Cli;
 
 use AryanX\Axle\AgentApprovals\Approvals;
+use AryanX\Axle\AgentApprovals\Connections;
 use AryanX\Axle\AgentApprovals\Capability;
 use AryanX\Axle\AgentApprovals\Cleanup;
 use AryanX\Axle\AgentApprovals\Editor;
@@ -103,28 +104,37 @@ final class Command {
 	private ?Editor $editor;
 
 	/**
+	 * Agent connections and their coverage.
+	 *
+	 * @var Connections|null
+	 */
+	private ?Connections $connections;
+
+	/**
 	 * Sets up the command.
 	 *
-	 * @param Settings  $settings  Settings.
-	 * @param Log       $log       The audit log.
-	 * @param Requests  $requests  The approval queue.
-	 * @param Approvals $approvals Approvals.
-	 * @param Rollback  $rollback  Session rollback.
-	 * @param Simulator $simulator Replays the log against a policy.
-	 * @param Evidence  $evidence  Signed session evidence.
-	 * @param Notifier  $notifier  Tells approvers.
-	 * @param Editor    $editor    The editor panel's back end, for single-post undo.
+	 * @param Settings    $settings  Settings.
+	 * @param Log         $log       The audit log.
+	 * @param Requests    $requests  The approval queue.
+	 * @param Approvals   $approvals Approvals.
+	 * @param Rollback    $rollback  Session rollback.
+	 * @param Simulator   $simulator Replays the log against a policy.
+	 * @param Evidence    $evidence  Signed session evidence.
+	 * @param Notifier    $notifier  Tells approvers.
+	 * @param Editor      $editor    The editor panel's back end, for single-post undo.
+	 * @param Connections $connections Agent connections and their coverage.
 	 */
-	public function __construct( Settings $settings, Log $log, Requests $requests, Approvals $approvals, Rollback $rollback, Simulator $simulator, Evidence $evidence, ?Notifier $notifier = null, ?Editor $editor = null ) {
-		$this->editor    = $editor;
-		$this->notifier  = $notifier;
-		$this->settings  = $settings;
-		$this->log       = $log;
-		$this->requests  = $requests;
-		$this->approvals = $approvals;
-		$this->rollback  = $rollback;
-		$this->simulator = $simulator;
-		$this->evidence  = $evidence;
+	public function __construct( Settings $settings, Log $log, Requests $requests, Approvals $approvals, Rollback $rollback, Simulator $simulator, Evidence $evidence, ?Notifier $notifier = null, ?Editor $editor = null, ?Connections $connections = null ) {
+		$this->connections = $connections;
+		$this->editor      = $editor;
+		$this->notifier    = $notifier;
+		$this->settings    = $settings;
+		$this->log         = $log;
+		$this->requests    = $requests;
+		$this->approvals   = $approvals;
+		$this->rollback    = $rollback;
+		$this->simulator   = $simulator;
+		$this->evidence    = $evidence;
 	}
 
 	/**
@@ -315,6 +325,11 @@ final class Command {
 			\WP_CLI::error( sprintf( 'Request %d was approved, but the call failed: %s', (int) $result['id'], (string) $result['result'] ) );
 		}
 
+		if ( Requests::APPROVED === $result['status'] ) {
+			\WP_CLI::success( sprintf( 'Request %d: %s', (int) $result['id'], (string) $result['reason'] ) );
+			return;
+		}
+
 		\WP_CLI::success( sprintf( 'Request %d was approved and ran%s.', (int) $result['id'], null !== $only && '' !== (string) $result['reason'] ? ' (' . lcfirst( rtrim( (string) $result['reason'], '.' ) ) . ')' : '' ) );
 	}
 
@@ -428,6 +443,42 @@ final class Command {
 		);
 
 		self::format( $assoc_args, array( $data ), array_keys( $data ) );
+	}
+
+	/**
+	 * Lists the ways an agent can reach this site, and whether each is covered.
+	 *
+	 * Exits with code 1 when one that is in use is not fully covered.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--format=<format>]
+	 * : Output format.
+	 * ---
+	 * default: table
+	 * options:
+	 *   - table
+	 *   - csv
+	 *   - json
+	 *   - yaml
+	 * ---
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Options.
+	 */
+	public function connections( $args, $assoc_args ): void {
+		$list = $this->connections ? $this->connections->all() : array();
+		$rows = array();
+		foreach ( $list as $connection ) {
+			$connection['active'] = $connection['active'] ? 'yes' : 'no';
+			$rows[]               = $connection;
+		}
+
+		self::format( $assoc_args, $rows, array( 'id', 'label', 'active', 'coverage', 'reason', 'last_seen' ) );
+
+		if ( $this->connections && $this->connections->uncovered( $list ) ) {
+			\WP_CLI::halt( 1 );
+		}
 	}
 
 	/**

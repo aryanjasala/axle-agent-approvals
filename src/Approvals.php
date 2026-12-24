@@ -33,6 +33,13 @@ final class Approvals {
 	private Context $context;
 
 	/**
+	 * Other plugins' MCP servers.
+	 *
+	 * @var ToolServers\Servers|null
+	 */
+	private ?ToolServers\Servers $servers = null;
+
+	/**
 	 * Builds the REST request to send again.
 	 *
 	 * @var callable
@@ -52,6 +59,15 @@ final class Approvals {
 		$this->make_request = $make_request ?? static function ( string $method, string $route ) {
 			return new \WP_REST_Request( $method, $route );
 		};
+	}
+
+	/**
+	 * Says where tool calls are run. They depend on the approvals being built first.
+	 *
+	 * @param ToolServers\Servers $servers The registry.
+	 */
+	public function use_tool_servers( ToolServers\Servers $servers ): void {
+		$this->servers = $servers;
 	}
 
 	/**
@@ -89,6 +105,19 @@ final class Approvals {
 		if ( $gone ) {
 			$this->expire( $request, $gone->get_error_message() );
 			return $gone;
+		}
+
+		$server = null;
+		$tool   = '';
+		if ( ToolServers\Servers::SOURCE === $request['source'] ) {
+			list( $server_id, $tool ) = ToolServers\Servers::split( (string) $request['target'] );
+			$server                   = $this->servers ? $this->servers->get( $server_id ) : null;
+			// The request stays open, so it can run once the plugin is back.
+			if ( ! $server || ! $server->active() ) {
+				$name = ToolServers\Servers::label_of( (string) $request['target'] );
+				/* translators: %s: plugin name, such as AI Engine. */
+				return new \WP_Error( 'axle_agent_approvals_server_inactive', sprintf( __( '%s is not active any more, so nothing ran.', 'axle-agent-approvals' ), '' !== $name ? $name : $server_id ), array( 'status' => 409 ) );
+			}
 		}
 
 		// A request that cannot be read stays open, so it can still be rejected.
@@ -133,6 +162,13 @@ final class Approvals {
 		 * @param int   $approver_id Who approved it.
 		 */
 		do_action( 'axle_agent_approvals_request_approved', $request, $approver_id );
+
+		if ( $server ) {
+			$input = (array) json_decode( (string) $request['input'], true );
+			if ( $server->needs_repeat( $tool, $input ) || self::holds_files( $input ) ) {
+				return $this->wait_for_agent( $request, $input, $original );
+			}
+		}
 
 		$result = $this->execute( $request );
 		$status = self::failed( $result ) ? Requests::FAILED : Requests::EXECUTED;
@@ -516,6 +552,12 @@ final class Approvals {
 		try {
 			if ( 'rest' === $request['source'] ) {
 				$result = $this->run_rest( $request, is_array( $input ) ? $input : array() );
+			} elseif ( ToolServers\Servers::SOURCE === $request['source'] ) {
+				list( $server_id, $tool ) = ToolServers\Servers::split( (string) $request['target'] );
+				$server                   = $this->servers ? $this->servers->get( $server_id ) : null;
+				$result                   = $server
+					? $server->run( $tool, (array) $input )
+					: new \WP_Error( 'axle_agent_approvals_server_inactive', __( 'The server this tool belongs to is not active any more.', 'axle-agent-approvals' ) );
 			} else {
 				$result = $this->run_ability( (string) $request['target'], $input );
 			}
@@ -527,6 +569,58 @@ final class Approvals {
 		}
 
 		return $result;
+	}
+
+	/**
+	 * Leaves an approved call waiting for the agent to send it again. The
+	 * approval is bound to the user, the tool and exactly these arguments.
+	 *
+	 * @param array  $request  The approved row.
+	 * @param array  $input    Its arguments.
+	 * @param string $original The stored input as it was.
+	 * @return array The request row.
+	 */
+	private function wait_for_agent( array $request, array $input, string $original ): array {
+		$minutes = ToolServers\Servers::pass_minutes();
+		/* translators: %d: minutes. */
+		$reason = sprintf( __( 'Approved. Send the same call again with the same arguments within %d minutes.', 'axle-agent-approvals' ), $minutes );
+
+		$this->requests->update(
+			(int) $request['id'],
+			array(
+				'reason' => $reason,
+				// Not redacted: the hash is what the next call is compared with, and it holds no secret.
+				'result' => (string) wp_json_encode(
+					array(
+						'until'      => time() + $minutes * MINUTE_IN_SECONDS,
+						// Of the arguments as stored: a file is in them as its size and hash.
+						'input_hash' => ToolServers\Servers::hash( $input ),
+					)
+				),
+				'input'  => Redactor::encode( json_decode( $original, true ), 'input' ),
+			)
+		);
+
+		return (array) $this->requests->get( (int) $request['id'] );
+	}
+
+	/**
+	 * Whether the stored arguments only describe a file.
+	 *
+	 * @param array $input Arguments.
+	 * @return bool
+	 */
+	private static function holds_files( array $input ): bool {
+		if ( ! empty( $input['file_not_stored'] ) ) {
+			return true;
+		}
+		foreach ( $input as $value ) {
+			if ( is_array( $value ) && self::holds_files( $value ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**

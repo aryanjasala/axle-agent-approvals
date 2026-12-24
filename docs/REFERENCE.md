@@ -6,7 +6,7 @@ Axle Agent Approvals governs agents. It holds, refuses and logs the calls agents
 
 A call counts as an agent's when it carries a sign of an agent:
 
-- it comes through the MCP adapter: its REST route (`/mcp/...`), or any MCP tool call, which covers `wp mcp-adapter serve` over STDIO
+- it comes in on a REST route under `/mcp/`, where the MCP adapter and other MCP servers live, or it is any MCP adapter tool call, which covers `wp mcp-adapter serve` over STDIO
 - it is a REST request signed in with an application password, the Abilities REST API (`/wp-abilities/v1/...`) included
 
 A person in a browser, signed in with the login cookie and a REST nonce, is not an agent, even when a screen runs a destructive ability through the Abilities REST API. Everything else, such as a person saving a post in wp-admin or code calling an ability from PHP, passes straight through and is not logged. `axle_agent_approvals_is_agent_request` changes that, for example to hold cookie calls to the Abilities API as well:
@@ -18,6 +18,38 @@ add_filter( 'axle_agent_approvals_is_agent_request', function ( $is_agent, array
 ```
 
 Each agent has an **identity**: `app:<uuid>` for an application password, so each one is its own agent, or `user:<id>` without one. The label is the application password's name, or the user's login. MCP calls over HTTP also carry their MCP session.
+
+## Agent connections
+
+**Tools > AI Agents > Policies** lists each way an agent can reach the site, as **Covered**, **Partly covered** or **Not covered**, with the reason and the last call seen.
+
+| Connection | Coverage |
+| --- | --- |
+| MCP adapter | Covered. Its tools run abilities, and each one is checked |
+| Application passwords | Covered |
+| AI Engine's MCP server | Covered. Each tool is checked by name |
+| Royal MCP | Covered. Each tool is checked by name |
+| Another route that looks like an MCP server | Under `/mcp/`, partly covered in the same way. Elsewhere, not covered yet |
+
+A route looks like an MCP server when its last part is `mcp`, `sse` or `messages`, or its namespace contains `mcp`. The list of those is worked out on this screen, in Site Health and in WP-CLI, and kept for an hour.
+
+While a connection in use is not fully covered, Site Health recommends a look and names it. `wp axle-agent-approvals connections` prints the same list and exits with code 1. It is not offered as an ability, because that would tell agents which connections are not covered.
+
+## Tools of AI Engine and Royal MCP
+
+Each tool call on these two servers is a call of its own, with the target `<server>:<tool>`, such as `ai-engine:wp_delete_post` or `royal-mcp:wp_get_posts`. Rules, the pause, the rate limit, the log, suggestions and the policy try-out treat it like any other call. `ai-engine:*` matches every AI Engine tool.
+
+The kind comes from what the server says about the tool: its read-only and destructive hints. A tool that says neither is a write. Tools that run SQL, write files or change options, plugins, themes or users are destructive. `axle_agent_approvals_tool_kind` changes it.
+
+A tool that only runs an ability or a REST route is checked as that ability or route, so one request makes one log row. A person using AI Engine's screens in wp-admin is not an agent and is not held. When this site's policy holds or refuses a call, AI Engine does not also ask its own question.
+
+**Approving.** For most AI Engine tools the call runs as soon as it is approved, as the user the server signed in. For Royal MCP, for AI Engine's `mcp_list_changes` and `mcp_undo_change`, and for a call that carried a file, the request shows **Approved, waiting for the agent**: the agent sends the same call with the same arguments, and it is let through once, within 15 minutes. The approval is bound to the user, the tool and the arguments. The pause stops it too. The bytes of a file are never stored, only its size and hash.
+
+A tool call cannot be previewed, rehearsed or approved in part. The approver reads what the agent sent. A rollback undoes what WordPress recorded as changed, not what a server's own tools keep elsewhere.
+
+If a newer version of either plugin runs a tool without asking first, its connection shows as **Not covered** until the version changes.
+
+A check that fails refuses a write and lets a read through, and says so in the PHP error log.
 
 ## Deciding a call
 
@@ -73,7 +105,9 @@ A refused sign-in is logged as **denied**, with the user, the application passwo
 
 On WordPress 7.1 and later, abilities are checked in the `wp_pre_execute_ability` filter, before they run. Held calls are only queued when the ability's own input and permission checks would pass, so nothing waits that could never run. On 6.9 and 7.0, which have no such filter, a wrapper around each ability's execute callback checks it, after core's checks. `WP_Filter_Sentinel`, which arrived with the filter, tells the two apart. A REST call is held the same way only when the route's own permission check would let the agent make it: otherwise it is not queued, nobody is emailed, and the agent gets the route's own 401 or 403. A route that does not exist is not held either.
 
-REST requests outside the Abilities API are checked in `rest_pre_dispatch`. The Abilities API, the MCP adapter and `/batch/v1` are left to the ability check and to each request inside the batch.
+REST requests outside the Abilities API are checked in `rest_pre_dispatch`. The Abilities API, the routes of the servers the MCP adapter registered and `/batch/v1` are left to the ability check and to each request inside the batch.
+
+On any other server under `/mcp/`, the messages that set up a session or list what it offers are not checked. A tool call is checked once the server has signed the caller in, as one write on its route, and a held one answers as a tool error that carries the request number.
 
 Abilities that only run other abilities, such as the MCP adapter's `mcp-adapter/execute-ability`, are not checked or logged themselves. The ability they run is, as an MCP call.
 
@@ -297,7 +331,13 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_result_labels` | filter | `( array $labels )`. Result codes in words on the Activity tab, such as `axle_agent_approvals_pending` => "Waiting for approval". Other codes show as they are |
 | `axle_agent_approvals_refusal_codes` | filter | `( string[] $codes )`. Error codes that mean another plugin refused an allowed call from inside it, so it is logged as refused. Default `site_read_only_mode` |
 | `axle_agent_approvals_dispatch_abilities` | filter | `( string[] $abilities )`. Abilities that only run other abilities. Default `mcp-adapter/execute-ability` |
-| `axle_agent_approvals_passthrough_routes` | filter | `( string[] $routes )`. REST routes the REST check leaves to what runs inside them. Default the agent routes, `/wp-abilities/v1/` and `/batch/v1` |
+| `axle_agent_approvals_connections` | filter | `( array $connections )`. The connections listed, each with `id`, `label`, `active`, `coverage` (`full`, `partial` or `none`), `reason` and `last_seen`. Any other coverage counts as `none` |
+| `axle_agent_approvals_tool_servers` | filter | `( ToolServer[] $servers )`. The MCP servers of other plugins whose tools are checked one by one. Default AI Engine and Royal MCP |
+| `axle_agent_approvals_tool_kind` | filter | `( string $kind, string $server, string $tool, array $input )`. `readonly`, `write` or `destructive` |
+| `axle_agent_approvals_pass_minutes` | filter | `( int $minutes )`. How long an approval waits for the agent to send the call again. Default 15, 1 to 60 |
+| `axle_agent_approvals_pass_used` | action | `( array $request )`. An agent sent an approved call again and it was let through |
+| `axle_agent_approvals_uncovered_connection_found` | action | `( array $connection )`. A connection that is not fully covered showed up for the first time |
+| `axle_agent_approvals_passthrough_routes` | filter | `( string[] $routes )`. REST routes the REST check leaves to what runs inside them. Default the routes of the MCP adapter's servers, the MCP routes of AI Engine and Royal MCP, AI Engine's upload route when it is installed, `/wp-abilities/v1/` and `/batch/v1` |
 | `axle_agent_approvals_rehearsal_enabled` | filter | `( bool $enabled )`. Return false to turn rehearsing off. Default true |
 | `axle_agent_approvals_rehearsal_unsafe` | filter | `( bool $unsafe, array $request )`. Whether a held request is kept out of rehearsal because it changes files. Default true for REST calls to plugins, themes and media |
 | `axle_agent_approvals_rehearsal_report` | filter | `( array $report, array $request )`. The report before it is shown |
@@ -400,6 +440,7 @@ wp axle-agent-approvals undo-change <post_id> [--force] [--yes]       # undo it 
 wp axle-agent-approvals pause
 wp axle-agent-approvals resume
 wp axle-agent-approvals status [--format=<format>]
+wp axle-agent-approvals connections [--format=<format>]          # exit 1 when one is not covered
 wp axle-agent-approvals presets [--format=<format>]
 wp axle-agent-approvals apply-preset <uuid> <preset>
 wp axle-agent-approvals rules [--format=<format>]

@@ -263,6 +263,13 @@ final class Policy {
 	 * @return bool
 	 */
 	public static function targets_self( array $call ): bool {
+		// A tool of another server that names this plugin or its options.
+		if ( ToolServers\Servers::SOURCE === ( $call['source'] ?? '' ) ) {
+			return 1 === preg_match( '/axle[-_]agent[-_]approvals/i', (string) wp_json_encode( $call['input'] ?? null ) )
+				&& 1 === preg_match( '/(plugin|option|file|theme|query|sql)/i', (string) ( $call['target'] ?? '' ) )
+				&& (bool) apply_filters( 'axle_agent_approvals_hold_self_changes', true, $call );
+		}
+
 		if ( 'rest' !== ( $call['source'] ?? '' ) ) {
 			return false;
 		}

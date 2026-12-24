@@ -7,6 +7,9 @@
 
 namespace AryanX\Axle\AgentApprovals\Admin;
 
+use AryanX\Axle\AgentApprovals\Requests;
+use AryanX\Axle\AgentApprovals\ToolServers\Servers;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -57,6 +60,28 @@ final class Display {
 	}
 
 	/**
+	 * The status to show for a request. An approved tool call may still wait for
+	 * its agent to send it again.
+	 *
+	 * @param array $row Request row.
+	 * @return string
+	 */
+	public static function request_status( array $row ): string {
+		if ( Requests::is_overdue( $row ) ) {
+			return Requests::EXPIRED;
+		}
+
+		if ( Requests::APPROVED === $row['status'] && Servers::SOURCE === ( $row['source'] ?? '' ) ) {
+			$pass = (array) json_decode( (string) ( $row['result'] ?? '' ), true );
+			if ( isset( $pass['until'] ) ) {
+				return (int) $pass['until'] < time() ? 'unused' : 'waiting';
+			}
+		}
+
+		return (string) $row['status'];
+	}
+
+	/**
 	 * A colored badge for an outcome or status.
 	 *
 	 * @param string $value Outcome or status.
@@ -82,6 +107,8 @@ final class Display {
 			'denied'   => 'error',
 			'failed'   => 'error',
 			'refused'  => 'error',
+			'waiting'  => 'info',
+			'unused'   => 'neutral',
 		);
 
 		return $tones[ $value ] ?? 'neutral';
@@ -105,6 +132,8 @@ final class Display {
 			'rejected' => __( 'Rejected', 'axle-agent-approvals' ),
 			'expired'  => __( 'Expired', 'axle-agent-approvals' ),
 			'refused'  => __( 'Refused', 'axle-agent-approvals' ),
+			'waiting'  => __( 'Approved, waiting for the agent', 'axle-agent-approvals' ),
+			'unused'   => __( 'Approved, not used in time', 'axle-agent-approvals' ),
 		);
 
 		return $labels[ $value ] ?? $value;
@@ -225,7 +254,20 @@ final class Display {
 	public static function call( array $row ): string {
 		$method = (string) $row['method'];
 
-		return ( '' !== $method && 'rest' === $row['source'] ? '<span class="axle-badge axle-badge--neutral axle-agent-approvals-method">' . esc_html( $method ) . '</span> ' : '' ) . '<code dir="ltr">' . esc_html( (string) $row['target'] ) . '</code>';
+		return ( '' !== $method && 'rest' === $row['source'] ? '<span class="axle-badge axle-badge--neutral axle-agent-approvals-method">' . esc_html( $method ) . '</span> ' : '' ) . '<code dir="ltr">' . esc_html( (string) $row['target'] ) . '</code>' . self::through( $row );
+	}
+
+	/**
+	 * Which plugin's server a tool call went through.
+	 *
+	 * @param array $row Log or request row.
+	 * @return string Escaped HTML, or empty.
+	 */
+	private static function through( array $row ): string {
+		$name = Servers::SOURCE === ( $row['source'] ?? '' ) ? Servers::label_of( (string) $row['target'] ) : '';
+
+		/* translators: %s: plugin name, such as AI Engine. */
+		return '' === $name ? '' : ' <span class="description">' . esc_html( sprintf( __( 'through %s', 'axle-agent-approvals' ), $name ) ) . '</span>';
 	}
 
 	/**
