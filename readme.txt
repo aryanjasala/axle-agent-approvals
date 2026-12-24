@@ -14,7 +14,7 @@ An AI agent is about to delete something? Hold the call until a person approves 
 
 AI agents now work on WordPress sites through the Abilities API, the MCP adapter and application passwords. You can already limit which abilities an agent may call. Axle Agent Approvals adds a person in the loop: it stops a risky call before it runs, shows what it would change, and lets you roll back the posts, settings, custom fields and term lists an agent changed in a session.
 
-It governs agents: it only holds, refuses and records what they do, and it refuses application passwords over XML-RPC, where it cannot do that, unless you allow them. It adds no REST routes and no other way into your site, only one read-only ability that tells an agent what was decided about its own held calls. Approving, rejecting, rolling back and changing policies happen in wp-admin, by a signed-in person with the right capability, or with WP-CLI on the server.
+It governs agents: it only holds, refuses and records what they do, and it refuses application passwords over XML-RPC, where it cannot do that, unless you allow them. It adds no REST routes and no other way into your site, only two read-only abilities: one tells an agent what was decided about its own held calls, and one lists which agent connections are covered. Approving, rejecting, rolling back and changing policies happen in wp-admin, by a signed-in person with the right capability, or with WP-CLI on the server.
 
 **Set it up from scratch:**
 
@@ -36,6 +36,11 @@ It governs agents: it only holds, refuses and records what they do, and it refus
 * Application passwords are refused over XML-RPC by default, because calls made there cannot be held, logged or paused. A setting allows passwords without rules of their own again.
 * Each application password is its own agent, so "Shop assistant" and "Content assistant" get their own rules, limits and log.
 * A person in wp-admin is not an agent, even when a screen of another plugin runs abilities in the browser. Those calls run straight away.
+
+**Says what is covered:**
+
+* The Policies tab lists each agent connection on the site as covered, partly covered or not covered, with the reason and the last call seen. Site Health and `wp axle-agent-approvals connections` say the same.
+* The MCP adapter and application passwords are covered. Tool calls of AI Engine's MCP server are checked and logged as plain writes, with the tool inside not told apart yet. Royal MCP is not covered yet.
 
 **Holds risky calls for approval:**
 
@@ -150,6 +155,10 @@ No, not every write is held: by default destructive calls and abilities that do 
 
 Yes. Calls this plugin refuses are in the log, and so are calls another plugin blocks at the ability or REST request, such as during a Read-Only Mode freeze. A refused XML-RPC sign-in is logged at most once an hour for each application password.
 
+= Does it work with AI Engine or Royal MCP? =
+
+Partly, so far. A tool call to AI Engine's MCP server is checked and logged as a write. By default writes run, so a delete there is logged and not held: add a rule for `/mcp/v1/http` to hold every tool call. Royal MCP is not covered yet. The Policies tab lists what is covered on your site.
+
 = Does it work with the MCP adapter? =
 
 Yes, over HTTP and `wp mcp-adapter serve`, and it also covers REST calls signed in with an application password. Calls inside an MCP tool call count as agent calls, and without an application password the agent is the user given with `--user`. The adapter is optional. Needs WordPress 6.9 or later.
@@ -216,7 +225,7 @@ Approvals keep working. Administrators (anyone with `manage_options`) approve un
 
 = Does the plugin add abilities or REST routes that agents can call? =
 
-It registers no REST routes, and one read-only ability, `axle-agent-approvals/get-decision`, which lets an agent read what was decided about a call of its own that was held. Nothing can be approved or changed through it. Apart from that it only checks the abilities and REST routes that WordPress and other plugins already have. The editor panel and the screens under Tools > AI Agents work through wp-admin with your login and a nonce, which an application password or MCP cannot use.
+It registers no REST routes, and two read-only abilities. `axle-agent-approvals/get-decision` lets an agent read what was decided about a call of its own that was held. `axle-agent-approvals/list-connections` lists the agent connections and how much of each is covered, for people who can approve. Nothing can be approved or changed through them. Apart from that it only checks the abilities and REST routes that WordPress and other plugins already have. The editor panel and the screens under Tools > AI Agents work through wp-admin with your login and a nonce, which an application password or MCP cannot use.
 
 = Can I approve from the email or the Slack message? =
 
