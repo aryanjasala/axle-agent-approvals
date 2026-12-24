@@ -1,7 +1,6 @@
 <?php
 /**
- * Read-only abilities: what was decided about an agent's own held call, and
- * which agent connections are covered.
+ * One read-only ability: what was decided about an agent's own held call.
  *
  * @package AryanX\Axle\AgentApprovals
  */
@@ -21,15 +20,6 @@ final class Abilities implements Service {
 
 	public const DECISION = 'axle-agent-approvals/get-decision';
 
-	public const CONNECTIONS = 'axle-agent-approvals/list-connections';
-
-	/**
-	 * Agent connections and their coverage.
-	 *
-	 * @var Connections|null
-	 */
-	private ?Connections $connections;
-
 	/**
 	 * Stored requests.
 	 *
@@ -47,14 +37,12 @@ final class Abilities implements Service {
 	/**
 	 * Sets up the service.
 	 *
-	 * @param Requests         $requests   Stored requests.
-	 * @param Classifier       $classifier  Tells which agent is calling.
-	 * @param Connections|null $connections Agent connections and their coverage.
+	 * @param Requests   $requests   Stored requests.
+	 * @param Classifier $classifier Tells which agent is calling.
 	 */
-	public function __construct( Requests $requests, Classifier $classifier, ?Connections $connections = null ) {
-		$this->requests    = $requests;
-		$this->classifier  = $classifier;
-		$this->connections = $connections;
+	public function __construct( Requests $requests, Classifier $classifier ) {
+		$this->requests   = $requests;
+		$this->classifier = $classifier;
 	}
 
 	/**
@@ -134,71 +122,6 @@ final class Abilities implements Service {
 				),
 			)
 		);
-
-		if ( $this->connections ) {
-			$this->connections_ability();
-		}
-	}
-
-	/**
-	 * Registers the ability that lists the agent connections.
-	 */
-	private function connections_ability(): void {
-		wp_register_ability(
-			self::CONNECTIONS,
-			array(
-				'label'               => __( 'List agent connections', 'axle-agent-approvals' ),
-				'description'         => __( 'Lists each way an agent can reach this site and whether it is covered, partly covered or not covered.', 'axle-agent-approvals' ),
-				'category'            => self::CATEGORY,
-				'output_schema'       => array(
-					'type'  => 'array',
-					'items' => array(
-						'type'       => 'object',
-						'properties' => array(
-							'id'        => array( 'type' => 'string' ),
-							'label'     => array( 'type' => 'string' ),
-							'active'    => array( 'type' => 'boolean' ),
-							'coverage'  => array(
-								'type' => 'string',
-								'enum' => array( Connections::FULL, Connections::PARTIAL, Connections::NONE ),
-							),
-							'reason'    => array( 'type' => 'string' ),
-							'last_seen' => array( 'type' => 'string' ),
-						),
-					),
-				),
-				'execute_callback'    => array( $this, 'list_connections' ),
-				'permission_callback' => array( $this, 'can_list' ),
-				'meta'                => array(
-					'show_in_rest' => true,
-					'public'       => true,
-					'mcp'          => array( 'public' => true ),
-					'annotations'  => array(
-						'readonly'    => true,
-						'destructive' => false,
-						'idempotent'  => true,
-					),
-				),
-			)
-		);
-	}
-
-	/**
-	 * The list asks for what the screen it is on asks for.
-	 *
-	 * @return bool
-	 */
-	public function can_list(): bool {
-		return current_user_can( Notifier::capability() );
-	}
-
-	/**
-	 * The connections.
-	 *
-	 * @return array[]
-	 */
-	public function list_connections(): array {
-		return $this->connections ? $this->connections->all() : array();
 	}
 
 	/**

@@ -1,6 +1,6 @@
 # Reference
 
-Axle Agent Approvals governs agents. It holds, refuses and logs the calls agents make through abilities and the REST API, and it adds no way in of its own: it registers no REST routes, and two read-only abilities, described under Deciding a call and Agent connections. Approving, rejecting, rolling back and changing policies happen in wp-admin, by a signed-in person with the capability and a nonce, or with WP-CLI on the server.
+Axle Agent Approvals governs agents. It holds, refuses and logs the calls agents make through abilities and the REST API, and it adds no way in of its own: it registers no REST routes, and one read-only ability, described under Deciding a call. Approving, rejecting, rolling back and changing policies happen in wp-admin, by a signed-in person with the capability and a nonce, or with WP-CLI on the server.
 
 ## Agent calls
 
@@ -33,7 +33,7 @@ Each agent has an **identity**: `app:<uuid>` for an application password, so eac
 
 A route looks like an MCP server when its last part is `mcp`, `sse` or `messages`, or its namespace contains `mcp`. The list of those is worked out on this screen, in Site Health and in WP-CLI, and kept for an hour.
 
-While a connection in use is not fully covered, Site Health recommends a look and names it. `wp axle-agent-approvals connections` prints the same list and exits with code 1. The read-only ability `axle-agent-approvals/list-connections` returns it to someone who may approve requests.
+While a connection in use is not fully covered, Site Health recommends a look and names it. `wp axle-agent-approvals connections` prints the same list and exits with code 1. It is not offered as an ability, because that would tell agents which connections are not covered.
 
 ## Tools of AI Engine and Royal MCP
 
