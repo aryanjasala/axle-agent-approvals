@@ -49,12 +49,21 @@ final class Connections implements Service {
 	private Log $log;
 
 	/**
+	 * Other plugins' MCP servers whose tools are checked.
+	 *
+	 * @var ToolServers\Servers|null
+	 */
+	private ?ToolServers\Servers $servers;
+
+	/**
 	 * Sets up the list.
 	 *
-	 * @param Log $log The audit log, for when each connection was last used.
+	 * @param Log                      $log     The audit log, for when each connection was last used.
+	 * @param ToolServers\Servers|null $servers The servers whose tools are checked.
 	 */
-	public function __construct( Log $log ) {
-		$this->log = $log;
+	public function __construct( Log $log, ?ToolServers\Servers $servers = null ) {
+		$this->log     = $log;
+		$this->servers = $servers;
 	}
 
 	/**
@@ -249,22 +258,42 @@ final class Connections implements Service {
 				'reason'    => __( 'REST calls and abilities signed in with one are checked.', 'axle-agent-approvals' ),
 				'last_seen' => $this->log->last_seen( array( 'via' => 'app-password' ) ),
 			),
-			array(
-				'id'        => 'ai-engine',
-				'label'     => 'AI Engine',
-				'active'    => self::ai_engine_running( $routes ),
-				'coverage'  => self::PARTIAL,
-				'reason'    => __( 'Each tool call is checked as a plain write. Which tool runs is not covered yet.', 'axle-agent-approvals' ),
-				'last_seen' => $this->log->last_seen( array( 'targets' => array( self::AI_ENGINE_ROUTE ) ) ),
-			),
-			array(
-				'id'        => 'royal-mcp',
-				'label'     => 'Royal MCP',
-				'active'    => class_exists( 'Royal_MCP\MCP\Server' ) && ! empty( $royal['enabled'] ) && in_array( self::ROYAL_ROUTE, $routes, true ),
-				'coverage'  => self::NONE,
-				'reason'    => __( 'Its tools are not covered yet.', 'axle-agent-approvals' ),
-				'last_seen' => '',
-			),
+			$this->tool_server( 'ai-engine', 'AI Engine', self::ai_engine_running( $routes ), __( 'Each tool call is checked as a plain write. Which tool runs is not covered yet.', 'axle-agent-approvals' ), self::PARTIAL, array( self::AI_ENGINE_ROUTE ) ),
+			$this->tool_server( 'royal-mcp', 'Royal MCP', class_exists( 'Royal_MCP\MCP\Server' ) && ! empty( $royal['enabled'] ) && in_array( self::ROYAL_ROUTE, $routes, true ), __( 'Its tools are not covered yet.', 'axle-agent-approvals' ), self::NONE, array() ),
+		);
+	}
+
+	/**
+	 * The row of a server plugin known by name.
+	 *
+	 * @param string   $id      Server id.
+	 * @param string   $label   Name.
+	 * @param bool     $active  Whether its server is on.
+	 * @param string   $without Why it is not fully covered without per-tool checks.
+	 * @param string   $level   Its coverage without them.
+	 * @param string[] $targets Targets its calls have without them.
+	 * @return array
+	 */
+	private function tool_server( string $id, string $label, bool $active, string $without, string $level, array $targets ): array {
+		$server = $this->servers ? $this->servers->get( $id ) : null;
+		$reason = $without;
+
+		if ( $server && ToolServers\Servers::unhooked( $server ) ) {
+			$level  = self::NONE;
+			$reason = __( 'This version ran a tool without asking first, so its tools are not covered yet.', 'axle-agent-approvals' );
+		} elseif ( $server ) {
+			$level   = self::FULL;
+			$reason  = __( 'Each tool call is checked before it runs.', 'axle-agent-approvals' );
+			$targets = array( ToolServers\Servers::target( $id, '' ) );
+		}
+
+		return array(
+			'id'        => $id,
+			'label'     => $label,
+			'active'    => $active,
+			'coverage'  => $level,
+			'reason'    => $reason,
+			'last_seen' => $targets ? $this->log->last_seen( array( 'targets' => $targets ) ) : '',
 		);
 	}
 
