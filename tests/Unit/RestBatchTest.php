@@ -125,6 +125,20 @@ final class RestBatchTest extends AgentTestCase {
 		$this->assertSame( array( 'code' => 'axle_agent_approvals_paused' ), $result->get_data() );
 	}
 
+	public function test_an_inner_call_another_plugin_refused_is_logged_and_answered(): void {
+		$this->batch();
+		$error   = new \WP_Error( 'axle_read_only_mode', 'Frozen.' );
+		$refused = Mockery::mock( 'WP_REST_Response' );
+		$refused->shouldReceive( 'as_error' )->andReturn( $error );
+
+		$this->assertSame( $refused, $this->guard->guard( $refused, null, $this->request( 'POST', '/wp/v2/posts/5' ) ) );
+		$this->assertInstanceOf( 'WP_REST_Response', $this->guard->guard( $error, null, $this->request( 'POST', '/wp/v2/posts/6' ) ) );
+
+		$rows = $this->wpdb->rows( 'log' );
+		$this->assertSame( array( 'refused', 'refused' ), array_column( $rows, 'decision' ) );
+		$this->assertSame( array( 'axle_read_only_mode', 'axle_read_only_mode' ), array_column( $rows, 'result' ) );
+	}
+
 	public function test_a_refusal_after_the_batch_is_an_error_again(): void {
 		\Brain\Monkey\Filters\expectApplied( 'axle_agent_approvals_policy' )->andReturn(
 			array(

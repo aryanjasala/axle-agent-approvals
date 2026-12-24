@@ -98,8 +98,8 @@ final class RestGuard implements Service {
 	 * Checks a REST request.
 	 *
 	 * The batch route takes what this filter returns as a response, and stops
-	 * with a fatal error on a WP_Error, so inside a batch the refusal is turned
-	 * into the response a single request would get.
+	 * with a fatal error on a WP_Error, so inside a batch a refusal, from here or
+	 * from another plugin, is turned into the response a single request would get.
 	 *
 	 * @param mixed            $result  Response to use instead, or null.
 	 * @param \WP_REST_Server  $server  REST server.
@@ -109,7 +109,7 @@ final class RestGuard implements Service {
 	public function guard( $result, $server, $request ) {
 		$checked = $this->check( $result, $server, $request );
 
-		if ( $this->in_batch && $checked !== $result && is_wp_error( $checked ) ) {
+		if ( $this->in_batch && is_wp_error( $checked ) ) {
 			return rest_convert_error_to_response( $checked );
 		}
 
@@ -128,8 +128,10 @@ final class RestGuard implements Service {
 		if ( null !== $result ) {
 			// Another plugin answered first. When it refused an agent call, such as
 			// Axle Read-Only Mode during a freeze, the call still belongs in the log.
-			if ( is_wp_error( $result ) ) {
-				$this->gate->refused( self::refused_call( $request ), $result );
+			// Inside a batch the refusal is a response with an error status.
+			$error = $this->in_batch && $result instanceof \WP_REST_Response ? $result->as_error() : $result;
+			if ( is_wp_error( $error ) ) {
+				$this->gate->refused( self::refused_call( $request ), $error );
 			}
 			return $result;
 		}
