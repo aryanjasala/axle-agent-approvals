@@ -230,11 +230,13 @@ final class AiEngine implements ToolServer {
 	 * @return mixed
 	 */
 	public function before_built_in( $result, $request ) {
-		if ( null !== $result || ! $this->servers || ! in_array( (string) $request->get_route(), $this->routes(), true ) ) {
+		// WordPress matches routes without regard to case.
+		if ( null !== $result || ! $this->servers || ! in_array( strtolower( (string) $request->get_route() ), array_map( 'strtolower', $this->routes() ), true ) ) {
 			return $result;
 		}
 
-		$message = (array) $request->get_json_params();
+		// AI Engine reads the body itself, whatever content type it came with.
+		$message = (array) json_decode( (string) $request->get_body(), true );
 		$params  = (array) ( $message['params'] ?? array() );
 		$tool    = (string) ( $params['name'] ?? '' );
 		if ( 'tools/call' !== ( $message['method'] ?? '' ) || ! in_array( $tool, self::BUILT_IN, true ) ) {

@@ -170,6 +170,61 @@ final class Round9ToolServersTest extends AgentTestCase {
 		$this->assertSame( array(), $this->wpdb->updated );
 	}
 
+	/**
+	 * AI Engine reads the raw body and WordPress matches routes in any case, so
+	 * the journal tools are checked however the message was labelled.
+	 *
+	 * @dataProvider provide_undo_messages
+	 */
+	public function test_the_journal_tools_wait_for_approval_however_they_are_sent( string $route, bool $typed ): void {
+		$this->wpdb->returns['get_row'][] = $this->request_row();
+		$body                             = (string) json_encode(
+			array(
+				'jsonrpc' => '2.0',
+				'id'      => 5,
+				'method'  => 'tools/call',
+				'params'  => array(
+					'name'      => 'mcp_undo_change',
+					'arguments' => array( 'id' => 3 ),
+				),
+			)
+		);
+		$request                          = new class( $body, $route, $typed ) extends \WP_REST_Request {
+			private string $raw;
+			private string $path;
+			private bool $typed;
+
+			public function __construct( string $raw, string $path, bool $typed ) {
+				$this->raw   = $raw;
+				$this->path  = $path;
+				$this->typed = $typed;
+			}
+			public function get_route() {
+				return $this->path;
+			}
+			public function get_body() {
+				return $this->raw;
+			}
+			public function get_json_params() {
+				return $this->typed ? json_decode( $this->raw, true ) : null;
+			}
+		};
+
+		$reply = $this->ai->before_built_in( null, $request );
+
+		$this->assertInstanceOf( \WP_REST_Response::class, $reply );
+		$this->assertTrue( $reply->get_data()['result']['isError'] );
+		$this->assertSame( 5, $reply->get_data()['id'] );
+	}
+
+	public static function provide_undo_messages(): array {
+		return array(
+			'as JSON'             => array( '/mcp/v1/http', true ),
+			'other content type'  => array( '/mcp/v1/http', false ),
+			'route in upper case' => array( '/MCP/V1/HTTP', true ),
+		);
+	}
+
 	public function test_an_approval_lets_the_same_call_through_once(): void {
 		$this->wpdb->returns['get_results'][] = array( $this->approved_row( array( 'id' => 3 ) ) );
 
