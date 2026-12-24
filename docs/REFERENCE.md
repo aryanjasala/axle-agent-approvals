@@ -379,6 +379,8 @@ An approved call runs as the user the agent signed in as, so it is refused, and 
 | `axle_agent_approvals_cleaned_up` | action | `( array $result )`. After the hourly clean-up: `expired`, `log`, `requests` |
 | `axle_agent_approvals_capability_restored` | action | `( string[] $roles, int $user_id )`. The approver capability was given back, from the notice on Tools > AI Agents or WP-CLI |
 | `axle_agent_approvals_capability_removed` | action | `( string[] $roles )`. Deactivating took the approver capability off these roles |
+| `axle_agent_approvals_works_with` | filter | `( array $pair )`. The "Works well with Axle Sessions" line above the footer: `name`, `url` and `text`, where `%s` becomes the linked name. It is hidden once that plugin is active. Return an empty array to hide it always |
+| `axle_agent_approvals_before_footer` | action | Fires above the footer of the plugin's own screens |
 
 `$call` is `source` (`ability` or `rest`), `target` (the ability name or REST route), `method`, `kind` (`readonly`, `write`, `destructive`) and `input`.
 
