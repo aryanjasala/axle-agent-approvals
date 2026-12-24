@@ -488,6 +488,41 @@ final class Log {
 	}
 
 	/**
+	 * When a connection was last used.
+	 *
+	 * @param array $filters via and/or source (exact), or targets (route or name prefixes).
+	 * @return string GMT time of the newest matching row, or empty.
+	 */
+	public function last_seen( array $filters ): string {
+		global $wpdb;
+
+		$where  = array();
+		$values = array( Schema::log_table() );
+		foreach ( array( 'via', 'source' ) as $column ) {
+			if ( ! empty( $filters[ $column ] ) ) {
+				$where[]  = $column . ' = %s';
+				$values[] = (string) $filters[ $column ];
+			}
+		}
+		$likes = array();
+		foreach ( (array) ( $filters['targets'] ?? array() ) as $target ) {
+			$likes[]  = 'target LIKE %s';
+			$values[] = $wpdb->esc_like( (string) $target ) . '%';
+		}
+		if ( $likes ) {
+			$where[] = '(' . implode( ' OR ', $likes ) . ')';
+		}
+		if ( ! $where ) {
+			return '';
+		}
+
+		$sql = 'SELECT MAX(created) FROM %i WHERE ' . implode( ' AND ', $where );
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The clauses are fixed strings with placeholders; the plugin's own table.
+		return (string) $wpdb->get_var( $wpdb->prepare( $sql, $values ) );
+	}
+
+	/**
 	 * Identities seen in the log, for filters.
 	 *
 	 * @return array<string, string> Key => label.
