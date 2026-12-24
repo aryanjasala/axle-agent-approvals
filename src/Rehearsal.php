@@ -142,6 +142,10 @@ final class Rehearsal {
 	 * @return string
 	 */
 	public static function unsafe_reason( array $request ): string {
+		if ( ToolServers\Servers::SOURCE === ( $request['source'] ?? '' ) ) {
+			return __( 'A tool of another plugin cannot be rehearsed. Read what the agent sent, then approve or reject it.', 'axle-agent-approvals' );
+		}
+
 		$unsafe = false;
 		if ( 'rest' === ( $request['source'] ?? '' ) ) {
 			$route  = (string) ( $request['target'] ?? '' );

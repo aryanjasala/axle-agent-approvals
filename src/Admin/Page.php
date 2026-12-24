@@ -421,6 +421,7 @@ final class Page implements Service {
 
 		$messages = array(
 			'executed'       => array( 'success', __( 'Approved. The call ran.', 'axle-agent-approvals' ) ),
+			'approved'       => array( 'success', __( 'Approved, waiting for the agent. It runs when the agent sends the same call again.', 'axle-agent-approvals' ) ),
 			'failed'         => array( 'warning', __( 'Approved, but the call failed. The error is under Result.', 'axle-agent-approvals' ) ),
 			'rejected'       => array( 'success', __( 'Rejected. The agent will see your reason.', 'axle-agent-approvals' ) ),
 			'rehearsed'      => array( 'success', __( 'Rehearsed. Nothing was kept: the call ran and its database changes were rolled back. What it did is under Rehearsal.', 'axle-agent-approvals' ) ),

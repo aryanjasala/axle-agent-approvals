@@ -36,6 +36,7 @@ It governs agents and adds no way in: no REST routes of its own, and one read-on
 ## Features
 
 - Knows which calls are agents: the MCP adapter (HTTP and `wp mcp-adapter serve`) and REST requests signed in with an application password, the Abilities REST API included. Each application password is its own agent. A person in wp-admin is never held, even when a screen runs abilities
+- **Holds tools on AI Engine and Royal MCP**: each tool call on their MCP servers is checked by name, so a delete waits for approval and a read passes
 - **Says what is covered**: each agent connection on the site is listed as covered, partly covered or not covered, on the Policies tab, in Site Health and in WP-CLI
 - Approval queue: risky calls get HTTP 202 and a request ID, and wait. If a person approves one, it runs then. Approvers find them under **Tools > AI Agents**
 - Dry-run preview: each field before and after, for posts, pages, terms, users, settings and plugins. Abilities add their own through a filter, and the rest show what the ability says it does
