@@ -4,7 +4,7 @@ Tags: ai agent, mcp, approval, audit log, security
 Requires at least: 6.9
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.1
+Stable tag: 1.4.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -258,6 +258,12 @@ Yes, per site. Each site has its own policies, queue and log.
 6. The block editor: "Content assistant changed this", what changed, and Undo this change for this post only.
 
 == Changelog ==
+
+= 1.4.0 =
+* Fix: drop a deleted site's tables on multisite
+* New: hold and log AI Engine and Royal MCP tool calls
+* New: see which agent connections are covered
+* Fix: give the first held request its right number
 
 = 1.3.1 =
 * Fix: answer and log each call inside a REST batch
