@@ -45,6 +45,20 @@ final class RestGuard implements Service {
 	private array $frames = array();
 
 	/**
+	 * Whether the batch route is running the requests inside it.
+	 *
+	 * @var bool
+	 */
+	private bool $in_batch = false;
+
+	/**
+	 * The open call of the request a batch is running now: route, method, frame.
+	 *
+	 * @var array{route: string, method: string, frame: int}|null
+	 */
+	private ?array $batch_call = null;
+
+	/**
 	 * Sets up the guard.
 	 *
 	 * @param Gate $gate Applies the policy.
@@ -83,22 +97,50 @@ final class RestGuard implements Service {
 	/**
 	 * Checks a REST request.
 	 *
+	 * The batch route takes what this filter returns as a response, and stops
+	 * with a fatal error on a WP_Error, so inside a batch a refusal, from here or
+	 * from another plugin, is turned into the response a single request would get.
+	 *
 	 * @param mixed            $result  Response to use instead, or null.
 	 * @param \WP_REST_Server  $server  REST server.
 	 * @param \WP_REST_Request $request Request.
 	 * @return mixed
 	 */
 	public function guard( $result, $server, $request ) {
+		$checked = $this->check( $result, $server, $request );
+
+		if ( $this->in_batch && is_wp_error( $checked ) ) {
+			return rest_convert_error_to_response( $checked );
+		}
+
+		return $checked;
+	}
+
+	/**
+	 * Applies the policy to a request and opens its frame.
+	 *
+	 * @param mixed            $result  Response to use instead, or null.
+	 * @param \WP_REST_Server  $server  REST server.
+	 * @param \WP_REST_Request $request Request.
+	 * @return mixed
+	 */
+	private function check( $result, $server, $request ) {
 		if ( null !== $result ) {
 			// Another plugin answered first. When it refused an agent call, such as
 			// Axle Read-Only Mode during a freeze, the call still belongs in the log.
-			if ( is_wp_error( $result ) ) {
-				$this->gate->refused( self::refused_call( $request ), $result );
+			// Inside a batch the refusal is a response with an error status.
+			$error = $this->in_batch && $result instanceof \WP_REST_Response ? $result->as_error() : $result;
+			if ( is_wp_error( $error ) ) {
+				$this->gate->refused( self::refused_call( $request ), $error );
 			}
 			return $result;
 		}
 
 		$route = (string) $request->get_route();
+		if ( self::is_batch( $route ) ) {
+			$this->in_batch = true;
+		}
+
 		foreach ( self::passthrough_routes() as $prefix ) {
 			if ( 0 === strpos( $route, $prefix ) ) {
 				return $result;
@@ -141,7 +183,18 @@ final class RestGuard implements Service {
 			return $frame;
 		}
 		if ( is_int( $frame ) ) {
-			$this->frames[ spl_object_id( $request ) ] = $frame;
+			// A batch checks a copy of each request and runs the original, so the
+			// call is found again by what it asks for. A request made from inside
+			// that call is its own object, and is kept like any other.
+			if ( $this->in_batch && null === $this->batch_call ) {
+				$this->batch_call = array(
+					'route'  => $route,
+					'method' => $method,
+					'frame'  => $frame,
+				);
+			} else {
+				$this->frames[ spl_object_id( $request ) ] = $frame;
+			}
 		}
 
 		return $result;
@@ -221,6 +274,10 @@ final class RestGuard implements Service {
 	 */
 	public function after( $response, $handler, $request ) {
 		$this->finish( $request, $response );
+
+		if ( $this->in_batch && self::is_batch( (string) $request->get_route() ) ) {
+			$this->in_batch = false;
+		}
 
 		return $response;
 	}
@@ -310,7 +367,27 @@ final class RestGuard implements Service {
 			$frame = $this->frames[ $key ];
 			unset( $this->frames[ $key ] );
 			$this->gate->leave( $frame, $response );
+			return;
 		}
+
+		if ( $this->batch_call
+			&& (string) $request->get_route() === $this->batch_call['route']
+			&& strtoupper( (string) $request->get_method() ) === $this->batch_call['method']
+		) {
+			$frame            = $this->batch_call['frame'];
+			$this->batch_call = null;
+			$this->gate->leave( $frame, $response );
+		}
+	}
+
+	/**
+	 * Whether a route is the batch route, which core matches in any case.
+	 *
+	 * @param string $route Route.
+	 * @return bool
+	 */
+	private static function is_batch( string $route ): bool {
+		return 0 === strcasecmp( $route, '/batch/v1' );
 	}
 
 	/**
