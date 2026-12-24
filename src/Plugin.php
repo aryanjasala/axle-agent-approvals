@@ -252,6 +252,7 @@ final class Plugin {
 	 */
 	private function register(): void {
 		Schema::maybe_upgrade();
+		SiteTables::register();
 
 		$services = array(
 			$this->context,

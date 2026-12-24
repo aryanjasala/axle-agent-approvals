@@ -71,3 +71,9 @@ if ( is_multisite() ) {
 } else {
 	axle_agent_approvals_uninstall_site();
 }
+
+// Tables of sites deleted while the plugin was not loaded.
+if ( is_multisite() ) {
+	require_once __DIR__ . '/src/SiteTables.php';
+	\AryanX\Axle\AgentApprovals\SiteTables::drop_orphaned();
+}
