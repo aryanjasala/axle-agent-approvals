@@ -359,7 +359,7 @@ final class Page implements Service {
 	private function render_pause( bool $banner ): void {
 		$can     = current_user_can( self::settings_capability() );
 		$paused  = $this->settings->is_paused();
-		$confirm = $paused ? '' : __( 'This refuses every agent write on the site until someone resumes them. Agents can still read. You can undo it with the Resume button.', 'axle-agent-approvals' );
+		$confirm = $paused ? '' : __( 'This refuses agent writes through abilities and the REST API until someone resumes them. Agents can still read. A person can still approve a held call, and XML-RPC calls, if you allowed them, are not paused. You can undo it with the Resume button.', 'axle-agent-approvals' );
 
 		if ( $banner !== $paused ) {
 			if ( ! $banner ) {
@@ -375,7 +375,7 @@ final class Page implements Service {
 				/* translators: %s: user name. */
 				echo esc_html( sprintf( __( 'Paused by %s.', 'axle-agent-approvals' ), $by->display_name ) ) . ' ' . wp_kses( AxleUi::relative_time( (int) $this->settings->get( 'paused_at' ) ), Display::allowed_html() ) . '. ';
 			}
-			echo esc_html__( 'Agents can still read; every write is refused.', 'axle-agent-approvals' );
+			echo esc_html__( 'Agents can still read. Writes through abilities and the REST API are refused. A person can still approve a held call, and XML-RPC calls, if you allowed them, are not paused.', 'axle-agent-approvals' );
 			echo '</p>';
 		}
 

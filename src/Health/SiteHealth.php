@@ -159,7 +159,7 @@ final class SiteHealth implements Service {
 		}
 
 		if ( $this->settings->is_paused() ) {
-			return self::result( 'recommended', __( 'Agent writes are paused', 'axle-agent-approvals' ), __( 'Every write by an AI agent is refused until someone resumes them. Reading still works.', 'axle-agent-approvals' ), $actions );
+			return self::result( 'recommended', __( 'Agent writes are paused', 'axle-agent-approvals' ), __( 'Agent writes through abilities and the REST API are refused until someone resumes them. Reading still works. A person can still approve a held call, and XML-RPC calls, if you allowed them, are not paused.', 'axle-agent-approvals' ), $actions );
 		}
 
 		if ( $this->settings->get( 'allow_xmlrpc' ) ) {
